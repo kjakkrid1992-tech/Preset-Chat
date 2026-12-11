@@ -34,9 +34,6 @@
         .badge-inn { background: #E8F5E9; color: #388E3C; }
         .dot-house { background: #1976D2; }
         .dot-inn { background: #4CAF50; }
-        .sort-icon { display: none; }
-        .sortable[data-sort-dir="asc"] .sort-asc-icon { display: inline-block; }
-        .sortable[data-sort-dir="desc"] .sort-desc-icon { display: inline-block; }
         .modal { z-index: 999; }
         .modal-overlay { background-color: rgba(0,0,0,0.4); }
         .seg { display:inline-flex; border:1px solid var(--line); background:var(--card); border-radius:999px; overflow:hidden; box-shadow:var(--shadow); }
@@ -66,8 +63,6 @@
         /* Business color swatches */
         .swatch { width: 30px; height: 30px; border-radius: 999px; cursor: pointer; border: 3px solid transparent; padding: 0; }
         .swatch.selected { border-color: var(--text); }
-        .table-auto { border-spacing: 0; }
-        .table-auto th, .table-auto td { padding: 12px 16px; }
         input, select, textarea { background-color: var(--bg); color: var(--text); border-color: var(--line); }
         /* Drag and Drop Styles */
         .dragging { opacity: 0.5; background: var(--accent-2); }
@@ -83,22 +78,6 @@
         [data-theme='dark'] .generated-text .highlight {
             background-color: rgba(100, 181, 246, 0.2);
         }
-        /* Mobile Expandable Row Styles */
-        .expandable-content {
-            max-height: 0;
-            overflow-y: hidden;
-            transition: max-height 0.3s ease-in-out;
-        }
-        tr.is-expanded .expandable-content {
-            max-height: 200px;
-            overflow-y: auto;
-        }
-        .expand-icon {
-            transition: transform 0.3s ease-in-out;
-        }
-        tr.is-expanded .expand-icon {
-            transform: rotate(180deg);
-        }
         /* แสดงวันที่แบบ วัน/เดือน/ปี (DD/MM/YYYY) ทับช่อง input type=date
            ตอนโฟกัส/เปิดปฏิทิน จะกลับไปแสดงแบบของเบราว์เซอร์เพื่อให้แก้ไขได้ */
         .date-dmy { position: relative; }
@@ -109,40 +88,56 @@
         .date-dmy .date-dmy-text { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); pointer-events: none; font-size: 0.875rem; color: var(--text); }
         .date-dmy input[type="date"]:focus ~ .date-dmy-text { display: none; }
     </style>
+<link rel="stylesheet" href="./reply-workspace.css">
 </head>
 <body class="bg-page text-main" data-theme="light">
-    <div class="container mx-auto p-4 sm:p-6 lg:p-8">
-        <!-- Header -->
-        <div class="flex flex-col md:flex-row justify-between items-start md:items-center mb-6">
-            <h1 class="text-3xl font-bold mb-4 md:mb-0">แดชบอร์ดจัดการข้อความ</h1>
-            <div class="w-full md:w-auto flex flex-wrap items-center justify-start md:justify-end gap-2">
-                <div class="seg" role="group" aria-label="ภาษา" id="lang-seg">
-                    <button id="lang-th" aria-pressed="true">TH</button>
-                    <button id="lang-en" aria-pressed="false">EN</button>
+    <main class="reply-shell">
+        <header class="reply-header">
+            <h1>Preset-Chat</h1>
+            <details id="management-menu" class="reply-menu">
+                <summary id="management-label" class="reply-control btn-outline bg-card">⋯ จัดการ</summary>
+                <div class="reply-menu-content">
+                    <button id="manage-presets-btn" type="button" class="reply-control">จัดการข้อความ</button>
+                    <button id="manage-business-btn" type="button" class="reply-control"><span id="manage-business-btn-text">จัดการธุรกิจ</span></button>
+                    <button id="open-backup" type="button" class="reply-control">สำรองข้อมูล</button>
+                    <button id="team-sign-in" type="button" class="reply-control" disabled>เข้าสู่ระบบ Google</button>
+                    <button id="team-sign-out" type="button" class="reply-control" hidden>ออกจากระบบ</button>
+                    <span id="team-role" class="text-sm text-muted" role="status"></span>
+                    <div class="reply-menu-preferences border-t border-line">
+                        <div class="seg" role="group" aria-label="ภาษา" id="lang-seg">
+                            <button id="lang-th" aria-pressed="true">TH</button>
+                            <button id="lang-en" aria-pressed="false">EN</button>
+                        </div>
+                        <div class="seg" role="group" aria-label="สรรพนาม" id="tone-seg">
+                            <button id="tone-ka" aria-pressed="false">ค่ะ/นะคะ</button>
+                            <button id="tone-krub" aria-pressed="true">ครับ/นะครับ</button>
+                        </div>
+                        <button id="theme-toggle" type="button" aria-label="สลับธีมสว่าง/มืด" class="reply-control btn-outline">🌙</button>
+                    </div>
                 </div>
-                <div class="seg" role="group" aria-label="สรรพนาม" id="tone-seg">
-                    <button id="tone-ka" aria-pressed="false">ค่ะ/นะคะ</button>
-                    <button id="tone-krub" aria-pressed="true">ครับ/นะครับ</button>
+            </details>
+        </header>
+        <div class="reply-business-grid">
+            <div>
+                <label class="reply-label" id="business-picker-label" for="business-picker">ธุรกิจ</label>
+                <select id="business-picker" class="reply-field">
+                    <option value="all">ทุกธุรกิจ</option>
+                </select>
+            </div>
+            <div>
+                <label class="reply-label" id="search-label" for="search-input">ค้นหาข้อความ</label>
+                <div class="reply-search">
+                    <input type="search" id="search-input" placeholder="ค้นหาข้อความ..." class="reply-field" autocomplete="off">
+                    <button id="search-clear" type="button" aria-label="ล้างคำค้นหา" class="reply-control text-muted" hidden><i class="fas fa-circle-xmark" aria-hidden="true"></i></button>
                 </div>
-                <button id="theme-toggle" aria-label="สลับธีมสว่าง/มืด" title="สลับธีมสว่าง/มืด" class="bg-card text-main rounded-full w-10 h-10 flex items-center justify-center shadow-main hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors duration-200">🌙</button>
-                <button id="create-new-btn" class="btn-primary py-2 px-4 rounded-full shadow-main hover:scale-105 transition-transform duration-200">
-                    <i class="fas fa-plus mr-2"></i> สร้างข้อความใหม่
-                </button>
             </div>
         </div>
-
-        <!-- Business Selector (แถบเลือกธุรกิจ อยู่บนสุดของหน้า) -->
-        <div class="flex flex-wrap items-center gap-2 mb-6">
-            <div id="business-chips" class="flex flex-wrap items-center gap-2" role="group" aria-label="เลือกธุรกิจ"></div>
-            <button id="manage-business-btn" class="chip" title="เพิ่ม แก้ไข หรือลบธุรกิจ">
-                <i class="fas fa-gear"></i><span id="manage-business-btn-text">จัดการธุรกิจ</span>
-            </button>
-            <button id="open-backup" type="button" class="chip">สำรองข้อมูล</button>
-            <button id="team-sign-in" type="button" class="chip" disabled>เข้าสู่ระบบ Google</button>
-            <button id="team-sign-out" type="button" class="chip" hidden>ออกจากระบบ</button>
-            <span id="team-role" class="text-xs text-muted" role="status"></span>
-            <span id="sync-status" class="text-xs text-muted" role="status">กำลังเชื่อมต่อ…</span>
-        </div>
+        <div id="sync-status" class="text-sm text-muted" role="status">กำลังเชื่อมต่อ…</div>
+        <nav class="reply-tabs" aria-label="งานตอบลูกค้า">
+            <button type="button" id="tab-messages" data-view="messages" aria-controls="messages-panel" aria-pressed="true" class="reply-control reply-tab">ข้อความ</button>
+            <button type="button" id="tab-booking" data-view="booking" aria-controls="booking-panel" aria-pressed="false" class="reply-control reply-tab">ยืนยันการจอง</button>
+            <button type="button" id="tab-slip" data-view="slip" aria-controls="slip-panel" aria-pressed="false" class="reply-control reply-tab">สลิป</button>
+        </nav>
 
         <!-- Connection Error Banner -->
         <div id="error-banner" class="error-banner hidden rounded-2xl p-4 mb-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
@@ -158,10 +153,46 @@
             </button>
         </div>
 
-        <!-- Responsive Confirmation Generator Card -->
-        <div id="confirmation-generator" class="bg-card rounded-2xl shadow-main border border-line p-4 mb-6">
-            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+        <section id="messages-panel" class="reply-page reply-layout" aria-labelledby="tab-messages">
+            <div class="reply-card reply-list-card">
+                <div id="manage-tools" class="reply-manage-tools" hidden>
+                    <button id="create-new-btn" type="button" class="reply-control btn-primary">สร้างข้อความใหม่</button>
+                    <button id="toggle-order" type="button" class="reply-control btn-outline" aria-pressed="false">จัดลำดับ</button>
+                    <button id="exit-manage" type="button" class="reply-control btn-outline">กลับไปตอบลูกค้า</button>
+                    <label class="reply-label"><span id="sort-label">เรียงตาม</span>
+                        <select id="preset-sort" class="reply-field">
+                            <option value="order">ลำดับที่บันทึก</option>
+                            <option value="title">ชื่อข้อความ</option>
+                            <option value="title-desc">ชื่อข้อความ (ย้อนลำดับ)</option>
+                            <option value="prop">ธุรกิจ</option>
+                            <option value="prop-desc">ธุรกิจ (ย้อนลำดับ)</option>
+                        </select>
+                    </label>
+                </div>
+                <p id="order-help" class="text-sm text-muted m-2" hidden></p>
+                <ul id="preset-list" class="reply-list" aria-labelledby="tab-messages"></ul>
+            </div>
+            <div id="reply-preview" class="reply-card reply-preview">
+                <button id="reply-back" type="button" class="reply-control btn-outline reply-back mb-2">← กลับไปรายการ</button>
+                <p id="reply-empty" class="text-muted">เลือกข้อความจากรายการเพื่อดูตัวอย่าง</p>
+                <div id="reply-message" hidden>
+                    <p id="reply-business" class="reply-badge text-accent"></p>
+                    <h2 id="reply-title" class="reply-preview-title"></h2>
+                    <label id="reply-draft-label" for="reply-draft" class="reply-label">ร่างข้อความ</label>
+                    <textarea id="reply-draft" class="reply-draft"></textarea>
+                    <div class="reply-actions">
+                        <button id="copy-reply" type="button" class="reply-control btn-primary"><i class="far fa-copy" aria-hidden="true"></i><span>คัดลอก</span></button>
+                        <button id="share-reply" type="button" class="line-share-mobile reply-control btn-outline"><span>แชร์ไป LINE</span></button>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <section id="booking-panel" class="reply-page" aria-labelledby="tab-booking" hidden>
+        <p id="booking-notice" class="reply-notice" hidden></p>
+        <div id="confirmation-generator" class="reply-card reply-generator">
+            <div class="reply-layout">
                 <div class="flex-grow">
+                    <p data-form-business class="reply-badge text-accent mb-1"></p>
                     <h2 id="generator-title" class="text-lg font-bold">สร้างข้อความยืนยันการจอง</h2>
                     <p id="generator-desc" class="text-sm text-muted">กรอกวันที่เพื่อสร้างข้อความ</p>
                     <div class="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-3">
@@ -185,13 +216,13 @@
                         </label>
                     </div>
                 </div>
-                <div class="sm:w-2/5 flex flex-col flex-shrink-0">
+                <div class="min-w-0">
                     <div id="first-generated-text" class="generated-text w-full text-xs p-2 rounded-lg bg-page whitespace-pre-wrap min-h-[70px]">...</div>
-                    <div class="flex flex-wrap gap-2 mt-2">
-                        <button id="copy-generated-btn" class="btn-primary flex-1 py-2 px-3 rounded-lg text-sm">
+                    <div class="reply-actions">
+                        <button id="copy-generated-btn" class="btn-primary reply-control">
                             <i class="fas fa-copy mr-1"></i><span id="generator-copy-btn-text">คัดลอก</span>
                         </button>
-                        <button id="share-generated-line" type="button" class="line-share-mobile btn-outline flex-1 py-2 px-3 rounded-lg text-sm">
+                        <button id="share-generated-line" type="button" class="line-share-mobile btn-outline reply-control">
                             <span>แชร์ไป LINE</span>
                         </button>
                     </div>
@@ -199,17 +230,16 @@
             </div>
         </div>
 
-        <!-- NEW: Final Slip Generator Card -->
-        <div id="final-slip-generator" class="bg-card rounded-2xl shadow-main border border-line p-4 mb-6">
-            <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+        </section>
+        <section id="slip-panel" class="reply-page" aria-labelledby="tab-slip" hidden>
+        <p id="slip-notice" class="reply-notice" hidden></p>
+        <div id="final-slip-generator" class="reply-card reply-generator">
+            <div class="reply-layout">
                 <div class="flex-grow">
+                    <p data-form-business class="reply-badge text-accent mb-1"></p>
                     <h2 id="slip-title" class="text-lg font-bold text-accent">ออกสลิปยืนยันการจอง (Final Slip)</h2>
                     <p id="slip-desc" class="text-sm text-muted">กรอกข้อมูลลูกค้าและยอดเงินเพื่อสร้างข้อความแบบฟอร์ม</p>
                     <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-3">
-                        <label class="col-span-2 sm:col-span-2">
-                            <span id="slip-business-label" class="text-xs text-muted">ธุรกิจ</span>
-                            <select id="slip-business" class="text-sm p-2 rounded-lg border border-line w-full focus:ring-2 focus:ring-accent-2 focus:outline-none"></select>
-                        </label>
                         <label class="col-span-2 sm:col-span-2" id="slip-unit-wrap">
                             <span id="slip-prop-label" class="text-xs text-muted">ที่พัก/บริการ</span>
                             <select id="slip-prop" class="text-sm p-2 rounded-lg border border-line w-full focus:ring-2 focus:ring-accent-2 focus:outline-none"></select>
@@ -265,13 +295,13 @@
                     <p id="slip-none-hint" class="hidden text-sm text-muted mt-3"><i class="fas fa-circle-info mr-1"></i><span>ธุรกิจนี้ยังไม่ได้ตั้งค่ารูปแบบสลิป — ตั้งค่าได้ที่ปุ่ม "จัดการธุรกิจ"</span></p>
                     <p id="slip-warning" class="field-error hidden"><i class="fas fa-triangle-exclamation mr-1"></i><span></span></p>
                 </div>
-                <div class="sm:w-2/5 flex flex-col flex-shrink-0">
+                <div class="min-w-0">
                     <div id="slip-generated-text" class="generated-text w-full text-xs sm:text-sm p-3 rounded-lg bg-page whitespace-pre-wrap min-h-[120px]">...</div>
-                    <div class="flex flex-wrap gap-2 mt-2">
-                        <button id="copy-slip-btn" class="btn-primary flex-1 py-2 px-3 rounded-lg text-sm">
+                    <div class="reply-actions">
+                        <button id="copy-slip-btn" class="btn-primary reply-control">
                             <i class="fas fa-copy mr-1"></i><span>คัดลอกสลิปยืนยัน</span>
                         </button>
-                        <button id="share-slip-line" type="button" class="line-share-mobile btn-outline flex-1 py-2 px-3 rounded-lg text-sm" hidden>
+                        <button id="share-slip-line" type="button" class="line-share-mobile btn-outline reply-control" hidden>
                             <span>แชร์ไป LINE</span>
                         </button>
                     </div>
@@ -279,40 +309,8 @@
             </div>
         </div>
 
-        <!-- Preset Management Table -->
-        <div class="bg-card rounded-2xl shadow-main border border-line p-4 md:p-6 overflow-x-auto">
-            <div class="flex flex-col sm:flex-row justify-between items-center mb-4 gap-4">
-                <div class="relative w-full sm:w-auto">
-                    <input type="text" id="search-input" placeholder="ค้นหาข้อความ..." class="w-full pl-10 pr-9 py-2 rounded-full text-main border border-line focus:outline-none focus:ring-2 focus:ring-accent-2">
-                    <i class="fas fa-search absolute left-3 top-1/2 -translate-y-1/2 text-muted"></i>
-                    <button id="search-clear" aria-label="ล้างคำค้นหา" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-main"><i class="fas fa-circle-xmark"></i></button>
-                </div>
-                <div class="flex-grow"></div>
-            </div>
-            <table class="w-full table-auto">
-                <thead>
-                    <tr class="text-left text-sm font-medium text-muted border-b border-line">
-                        <th class="py-3 px-2 cursor-pointer sortable" data-sort-by="title">
-                            ชื่อข้อความ
-                            <i class="fas fa-caret-up sort-icon sort-asc-icon"></i>
-                            <i class="fas fa-caret-down sort-icon sort-desc-icon"></i>
-                        </th>
-                        <th class="py-3 px-2 hidden md:table-cell cursor-pointer sortable" data-sort-by="prop" style="min-width: 150px;">
-                            ประเภท
-                            <i class="fas fa-caret-up sort-icon sort-asc-icon"></i>
-                            <i class="fas fa-caret-down sort-icon sort-desc-icon"></i>
-                        </th>
-                        <th class="py-3 px-2 hidden lg:table-cell" data-key="colExample">ข้อความตัวอย่าง</th>
-                        <th class="py-3 px-2 text-right" data-key="colActions">การจัดการ</th>
-                        <th class="py-3 px-2 w-8"></th> <!-- Column for drag handle -->
-                    </tr>
-                </thead>
-                <tbody id="presets-table-body" class="divide-y divide-line">
-                    <!-- Presets will be rendered here -->
-                </tbody>
-            </table>
-        </div>
-    </div>
+        </section>
+    </main>
 
     <!-- Universal Add/Edit Modal -->
     <div id="preset-modal" class="modal fixed inset-0 hidden items-center justify-center p-4 modal-overlay transition-opacity duration-200 opacity-0">
@@ -441,6 +439,8 @@
         import { lineShareMode, shareLineText } from './line-share.mjs?v=android-share';
 
         const lineMode = lineShareMode(navigator);
+        import { createReplyDrafts } from './reply-drafts.mjs';
+
         document.body.toggleAttribute('data-line-mobile', lineMode !== 'desktop');
         document.addEventListener('DOMContentLoaded', async () => {
             // =================================================================
@@ -484,9 +484,9 @@
             const $ = sel => document.querySelector(sel);
             const $$ = sel => document.querySelectorAll(sel);
             const $body = $('body');
-            const $tableBody = $('#presets-table-body');
+            const $tableBody = $('#preset-list');
             const $searchInput = $('#search-input');
-            const $businessChips = $('#business-chips');
+            const $businessPicker = $('#business-picker');
             const $businessModal = $('#business-modal');
             const $themeToggle = $('#theme-toggle');
             const $langTh = $('#lang-th');
@@ -539,12 +539,18 @@
                 pink:   { bg: '#FCE4EC', text: '#AD1457', dot: '#D81B60' },
                 amber:  { bg: '#FFF8E1', text: '#B26A00', dot: '#FFB300' }
             };
-            const ALL_BADGE = { bg: '#ECEFF1', text: '#455A64', dot: '#78909C' };
 
             let allPresets = [];
             let allBusinesses = [];
             let currentBusiness = 'all';
-            let currentSort = { by: 'order', dir: 'asc' };
+            let sortBy = 'order';
+            let activeView = 'messages';
+            let selectedPresetId = '';
+            let previewOpen = false;
+            let managingPresets = false;
+            let arrangingPresets = false;
+            const replyDrafts = createReplyDrafts(localStorage);
+            const replyViews = createReplyDrafts(sessionStorage);
             let editingBusinessId = null;
             let originalPreset;
             let originalBusiness;
@@ -565,13 +571,6 @@
 
             function bizName(b) { return (currentLang === 'en' && b.nameEN) ? b.nameEN : b.nameTH; }
             function getBusiness(id) { return allBusinesses.find(b => b.id === id); }
-            // คืนข้อมูลป้ายกำกับ (สี + ชื่อ) ของธุรกิจ; รหัสที่ไม่รู้จักหรือ 'all' จะเป็นป้ายสีเทา "ทั้งหมด"
-            function bizBadge(propId) {
-                const b = getBusiness(propId);
-                if (!b) return { ...ALL_BADGE, label: UI_STRINGS[currentLang].all };
-                const c = BUSINESS_COLORS[b.color] || BUSINESS_COLORS.blue;
-                return { ...c, label: bizName(b) };
-            }
 
             function withBusinessDefaults(business) {
                 if (business.slipType) return business;
@@ -601,13 +600,13 @@
             }
 
             function canReorder() {
-                return syncIsCurrent() && !reorderPending && currentBusiness === 'all'
-                    && currentSort.by === 'order' && !$searchInput.value.trim();
+                return managingPresets && arrangingPresets && syncIsCurrent() && !reorderPending && currentBusiness === 'all'
+                    && sortBy === 'order' && !$searchInput.value.trim();
             }
 
             async function updateOrderInFirebase(before = allPresets) {
                 if (!canReorder()) { renderTable(); return; }
-                const ids = [...$tableBody.querySelectorAll('tr[data-id]')].map(row => row.dataset.id);
+                const ids = [...$tableBody.querySelectorAll('li[data-id]')].map(row => row.dataset.id);
                 if (ids.length !== before.length || ids.every((id, i) => before[i].id === id)) {
                     if (before !== allPresets) renderTable();
                     return;
@@ -635,22 +634,6 @@
                 // ใช้วันที่ตามเวลาท้องถิ่น ไม่ใช่ UTC เพื่อไม่ให้วันเพี้ยนสำหรับเขตเวลาไทย (UTC+7)
                 const toISO = d => `${d.getFullYear()}-${('0' + (d.getMonth() + 1)).slice(-2)}-${('0' + d.getDate()).slice(-2)}`;
 
-                // เก็บค่าที่กรอกไว้ใน localStorage: มือถือมักรีโหลดหน้าเมื่อสลับแอปไปตอบลูกค้า
-                // ค่าที่เก็บไว้จะถูกกู้คืนอัตโนมัติ (ภายใน 24 ชม.) จะได้ไม่ต้องกรอกใหม่
-                const GEN_STATE_KEY = 'confirmGenState';
-                function saveGenState() {
-                    try {
-                        localStorage.setItem(GEN_STATE_KEY, JSON.stringify({ ts: Date.now(), ci: ciInput.value, nights: nightsInput.value, co: coInput.value }));
-                    } catch (e) { /* โหมดส่วนตัวบางเครื่องเขียน localStorage ไม่ได้ */ }
-                }
-                function loadGenState() {
-                    try {
-                        const s = JSON.parse(localStorage.getItem(GEN_STATE_KEY));
-                        if (s && s.ts && (Date.now() - s.ts) < 24 * 60 * 60 * 1000) return s;
-                    } catch (e) {}
-                    return null;
-                }
-
                 function updateMessage() {
                     const ci = ciInput.value;
                     const co = coInput.value;
@@ -663,7 +646,6 @@
                         generatedTextEl.textContent = '...';
                     }
                     refreshDateDisplays();
-                    saveGenState();
                 }
 
                 function onCiOrNightsChange() {
@@ -699,9 +681,11 @@
                     document.dispatchEvent(new Event('datesSync'));
                 }
 
-                ciInput.addEventListener('change', onCiOrNightsChange);
-                nightsInput.addEventListener('input', onCiOrNightsChange);
-                coInput.addEventListener('change', onCoChange);
+                const save = () => replyDrafts.write(currentBusiness, 'booking',
+                    { ci: ciInput.value, nights: nightsInput.value, co: coInput.value });
+                ciInput.addEventListener('change', () => { onCiOrNightsChange(); save(); });
+                nightsInput.addEventListener('input', () => { onCiOrNightsChange(); save(); });
+                coInput.addEventListener('change', () => { onCoChange(); save(); });
                 copyBtn.addEventListener('click', () => {
                     const text = generatedTextEl.innerText; // Use innerText to copy without HTML tags
                     if (text && text !== '...') {
@@ -714,22 +698,22 @@
                     shareToLine(generatedTextEl.innerText);
                 });
 
-                const savedGen = loadGenState();
-                if (savedGen && savedGen.ci) {
-                    ciInput.value = savedGen.ci;
-                    if (savedGen.nights) nightsInput.value = savedGen.nights;
-                    if (savedGen.co) coInput.value = savedGen.co;
-                } else {
-                    ciInput.value = toISO(new Date());
+                function restoreBooking() {
+                    const draft = replyDrafts.read(currentBusiness, 'booking');
+                    ciInput.value = draft?.ci || toISO(new Date());
+                    nightsInput.value = draft?.nights || '1';
+                    coInput.value = draft?.co || '';
+                    onCiOrNightsChange();
                 }
-                onCiOrNightsChange();
+                document.addEventListener('activeBusinessChanged', restoreBooking);
+                document.addEventListener('replyToneChanged', updateMessage);
+                restoreBooking();
             }
 
             // =================================================================
             // Final Slip Generator Logic (multi-business, template-based)
             // =================================================================
             function initializeFinalSlipGenerator() {
-                const bizSelect = $('#slip-business');
                 const unitWrap = $('#slip-unit-wrap');
                 const unitSelect = $('#slip-prop');
                 const channelSelect = $('#slip-channel');
@@ -762,31 +746,31 @@
                 }
                 [depositInput, totalInput].forEach(el => el.addEventListener('input', () => formatMoneyField(el)));
 
-                // เก็บค่าฟอร์มสลิปไว้ใน localStorage เช่นเดียวกับกล่องยืนยันการจอง
-                // เพื่อไม่ให้ข้อมูลหายเมื่อสลับแอปไปตอบลูกค้าแล้วหน้าเว็บถูกรีโหลด
-                const SLIP_STATE_KEY = 'slipFormState';
-                function saveSlipState() {
-                    try {
-                        localStorage.setItem(SLIP_STATE_KEY, JSON.stringify({
-                            ts: Date.now(), biz: bizSelect.value, unit: unitSelect.value, channel: channelSelect.value,
-                            name: nameInput.value, phone: phoneInput.value, date: dateInput.value, time: timeInput.value,
-                            pax: paxInput.value, pickup: pickupInput.value, dropoff: dropoffInput.value,
-                            deposit: depositInput.value, total: totalInput.value
-                        }));
-                    } catch (e) { /* โหมดส่วนตัวบางเครื่องเขียน localStorage ไม่ได้ */ }
-                }
-                function loadSlipState() {
-                    try {
-                        const s = JSON.parse(localStorage.getItem(SLIP_STATE_KEY));
-                        if (s && s.ts && (Date.now() - s.ts) < 24 * 60 * 60 * 1000) return s;
-                    } catch (e) {}
-                    return null;
-                }
-                const savedSlip = loadSlipState();
-                // ยูนิต/บริการจะกู้คืนได้หลังรายชื่อธุรกิจโหลดเสร็จ จึงพักค่าไว้ก่อน
-                let pendingUnitRestore = savedSlip ? savedSlip.unit : null;
+                const slipFields = {
+                    channel: channelSelect, name: nameInput, phone: phoneInput, date: dateInput, time: timeInput,
+                    pax: paxInput, pickup: pickupInput, dropoff: dropoffInput, deposit: depositInput, total: totalInput
+                };
+                let chosenUnit;
+                let savedUnitIndex = 0;
 
-                function selectedBiz() { return getBusiness(bizSelect.value); }
+                function saveSlipState() {
+                    if (!selectedBiz()) return;
+                    const data = Object.fromEntries(Object.entries(slipFields).map(([key, field]) => [key, field.value]));
+                    replyDrafts.write(currentBusiness, 'slip', { ...data, unitCode: chosenUnit ?? '' });
+                }
+
+                function restoreSlipState() {
+                    replyDrafts.migrate('slipFormState', currentBusiness, 'slip');
+                    const draft = replyDrafts.read(currentBusiness, 'slip');
+                    const today = new Date();
+                    const defaults = { channel: 'LN', date: [today.getFullYear(), today.getMonth() + 1, today.getDate()]
+                        .map(part => String(part).padStart(2, '0')).join('-') };
+                    for (const [key, field] of Object.entries(slipFields)) field.value = draft?.[key] ?? defaults[key] ?? '';
+                    chosenUnit = draft?.unitCode;
+                    savedUnitIndex = Number(draft?.unit) || 0;
+                }
+
+                function selectedBiz() { return getBusiness(currentBusiness); }
 
                 // เลือกข้อความสลิป: ใช้ template ที่ธุรกิจแก้เอง (ขั้นสูง) ก่อน ถ้าว่างใช้แบบมาตรฐานตามประเภท
                 function slipTemplate(biz) {
@@ -796,31 +780,13 @@
                 }
 
                 function refreshSlipUnits() {
-                    const biz = selectedBiz();
-                    const units = (biz && biz.units) || [];
-                    unitWrap.classList.toggle('hidden', units.length === 0);
-                    unitSelect.innerHTML = units.map((u, i) => `<option value="${i}"></option>`).join('');
-                    units.forEach((u, i) => {
-                        unitSelect.options[i].textContent = u.code ? `${unitLabel(u)} (${u.code})` : unitLabel(u);
-                    });
-                    if (units.length && pendingUnitRestore != null) {
-                        if (unitSelect.querySelector(`option[value="${pendingUnitRestore}"]`)) unitSelect.value = pendingUnitRestore;
-                        pendingUnitRestore = null;
-                    }
-                }
-
-                function refreshSlipBusinesses() {
-                    const prev = bizSelect.value || (savedSlip && savedSlip.biz) || '';
-                    bizSelect.innerHTML = allBusinesses.map(b => `<option value="${safeText(b.id)}"></option>`).join('');
-                    allBusinesses.forEach(b => { bizSelect.querySelector(`option[value="${CSS.escape(b.id)}"]`).textContent = bizName(b); });
-                    if (allBusinesses.some(b => b.id === prev)) {
-                        bizSelect.value = prev;
-                    } else {
-                        const firstSlip = allBusinesses.find(b => b.slipType && b.slipType !== 'none');
-                        if (firstSlip) bizSelect.value = firstSlip.id;
-                    }
-                    refreshSlipUnits();
-                    updateSlip();
+                    const units = selectedBiz()?.units || [];
+                    unitWrap.classList.toggle('hidden', !units.length);
+                    unitSelect.replaceChildren(...units.map((unit, index) =>
+                        new Option(unit.code ? unitLabel(unit) + ' (' + unit.code + ')' : unitLabel(unit), index)));
+                    const index = units.findIndex(unit => unit.code === chosenUnit);
+                    unitSelect.value = String(index >= 0 ? index : Math.min(savedUnitIndex, units.length - 1));
+                    chosenUnit = units[Number(unitSelect.value)]?.code;
                 }
 
                 function updateSlip() {
@@ -830,7 +796,6 @@
                     shareBtn.hidden = !hasSlip || channelSelect.value !== 'LN';
                     // ซ่อนช่องกรอกทั้งหมด (ยกเว้นตัวเลือกธุรกิจ) เมื่อธุรกิจนี้ไม่ใช้สลิป
                     $$('#final-slip-generator .grid > label').forEach(el => {
-                        if (el.querySelector('#slip-business')) return;
                         el.classList.toggle('hidden', !hasSlip);
                     });
                     if (hasSlip) {
@@ -842,7 +807,6 @@
                         generatedEl.textContent = '...';
                         warningEl.classList.add('hidden');
                         refreshDateDisplays();
-                        saveSlipState();
                         return;
                     }
 
@@ -893,12 +857,16 @@
                     generatedEl.innerHTML = escapeHtml(slipTemplate(biz))
                         .replace(/\{(\w+)\}/g, (m, k) => (k in values) ? values[k] : m);
                     refreshDateDisplays();
-                    saveSlipState();
                 }
 
-                [nameInput, phoneInput, depositInput, totalInput, dateInput, timeInput, paxInput, pickupInput, dropoffInput].forEach(el => el.addEventListener('input', updateSlip));
-                [channelSelect, unitSelect].forEach(el => el.addEventListener('change', updateSlip));
-                bizSelect.addEventListener('change', () => { pendingUnitRestore = null; refreshSlipUnits(); updateSlip(); });
+                Object.values(slipFields).forEach(field => field.addEventListener(
+                    field === channelSelect ? 'change' : 'input',
+                    () => { saveSlipState(); updateSlip(); }));
+                unitSelect.addEventListener('change', () => {
+                    chosenUnit = selectedBiz()?.units?.[Number(unitSelect.value)]?.code;
+                    saveSlipState();
+                    updateSlip();
+                });
 
                 copyBtn.addEventListener('click', () => {
                     const textToCopy = generatedEl.innerText;
@@ -912,153 +880,262 @@
                     if (!shareBtn.hidden) shareToLine(generatedEl.innerText, true);
                 });
 
-                // อัปเดตเมื่อสลับภาษา, วันที่จากกล่องด้านบนเปลี่ยน, หรือรายชื่อธุรกิจเปลี่ยน
-                document.addEventListener('langChanged', refreshSlipBusinesses);
+                const refreshSlip = () => { refreshSlipUnits(); updateSlip(); };
+                document.addEventListener('langChanged', refreshSlip);
                 document.addEventListener('datesSync', updateSlip);
-                document.addEventListener('businessesChanged', refreshSlipBusinesses);
-                // เมื่อผู้ใช้เลือกธุรกิจจากแถบ chips ให้สลิปสลับตามให้อัตโนมัติ
-                document.addEventListener('activeBusinessChanged', (e) => {
-                    if (e.detail && e.detail !== 'all' && getBusiness(e.detail)) {
-                        bizSelect.value = e.detail;
-                        refreshSlipUnits();
-                        updateSlip();
-                    }
+                document.addEventListener('businessesChanged', refreshSlip);
+                document.addEventListener('activeBusinessChanged', () => {
+                    restoreSlipState();
+                    refreshSlip();
                 });
+                restoreSlipState();
+                refreshSlip();
+            }
 
-                const now = new Date();
-                dateInput.value = `${now.getFullYear()}-${('0' + (now.getMonth() + 1)).slice(-2)}-${('0' + now.getDate()).slice(-2)}`;
-                if (savedSlip) {
-                    channelSelect.value = savedSlip.channel || channelSelect.value;
-                    nameInput.value = savedSlip.name || '';
-                    phoneInput.value = savedSlip.phone || '';
-                    if (savedSlip.date) dateInput.value = savedSlip.date;
-                    timeInput.value = savedSlip.time || '';
-                    paxInput.value = savedSlip.pax || '';
-                    pickupInput.value = savedSlip.pickup || '';
-                    dropoffInput.value = savedSlip.dropoff || '';
-                    depositInput.value = savedSlip.deposit || '';
-                    totalInput.value = savedSlip.total || '';
-                }
-                updateSlip();
+            function businessLabel(id) {
+                const business = getBusiness(id);
+                if (business) return bizName(business);
+                return id === 'all' ? teamText('ใช้ได้ทุกธุรกิจ', 'Shared across businesses')
+                    : teamText('ธุรกิจเดิมไม่พร้อมใช้งาน', 'Business unavailable');
             }
 
             function renderTable() {
-                const searchTerm = $searchInput.value.toLowerCase();
-                const lang = currentLang;
-
-                let displayPresets = allPresets.filter(p => {
-                    const title = p[`title${lang.toUpperCase()}`] || p.titleTH;
-                    const content = p[`content${lang.toUpperCase()}`] || p.contentTH;
-                    const matchesSearch = title.toLowerCase().includes(searchTerm) || (content && content.toLowerCase().includes(searchTerm));
-
-                    // แสดงข้อความของธุรกิจที่เลือก รวมถึงข้อความกลาง (prop 'all') ที่ใช้ได้กับทุกธุรกิจ
-                    const matchesBusiness = currentBusiness === 'all' || p.prop === currentBusiness || !getBusiness(p.prop);
-
-                    return matchesSearch && matchesBusiness;
-                });
-
-                if (currentSort.by !== 'order') {
-                    const keyVal = p => currentSort.by === 'title'
-                        ? (p[`title${lang.toUpperCase()}`] || p.titleTH || '')
-                        : (currentSort.by === 'prop' ? bizBadge(p.prop).label : (p[currentSort.by] || ''));
-                    displayPresets.sort((a, b) => {
-                        const aVal = keyVal(a), bVal = keyVal(b);
-                        if (currentSort.dir === 'asc') return aVal.localeCompare(bVal, lang, { sensitivity: 'base' });
-                        return bVal.localeCompare(aVal, lang, { sensitivity: 'base' });
-                    });
-                } else {
-                    displayPresets = ordered(displayPresets);
+                const searchTerm = $searchInput.value.trim().toLocaleLowerCase();
+                const lang = currentLang.toUpperCase();
+                const displayed = ordered(allPresets.filter(preset => {
+                    const matchesBusiness = currentBusiness === 'all' || preset.prop === currentBusiness || preset.prop === 'all';
+                    const matchesSearch = [preset['title' + lang], preset['content' + lang], preset.titleTH, preset.contentTH]
+                        .some(value => String(value ?? '').toLocaleLowerCase().includes(searchTerm));
+                    return matchesBusiness && matchesSearch;
+                }));
+                if (sortBy !== 'order') {
+                    const direction = sortBy.endsWith('-desc') ? -1 : 1;
+                    const label = p => sortBy.startsWith('title') ? p['title' + lang] || p.titleTH : businessLabel(p.prop);
+                    displayed.sort((a, b) => direction * label(a).localeCompare(label(b), currentLang));
                 }
-
-                $tableBody.innerHTML = displayPresets.map(p => {
-                    const badge = bizBadge(p.prop);
-
-                    return `
-                    <tr data-id="${safeText(p.id)}" draggable="${canReorder()}" class="${canReorder() ? "cursor-move" : ""}">
-                        <td class="py-3 px-2 font-medium">
-                            <div class="flex justify-between items-center title-wrapper">
-                                <div class="flex items-center gap-3 flex-grow">
-                                    <button data-id="${safeText(p.id)}" data-action="copy" class="btn-primary rounded-full w-8 h-8 flex items-center justify-center text-sm" title="${UI_STRINGS[currentLang].copyBtn}"><i class="far fa-copy"></i></button>
-                                    <button data-id="${safeText(p.id)}" data-action="share-line" type="button" class="line-share-mobile btn-outline rounded-full w-9 h-9 shrink-0 flex items-center justify-center" aria-label="${lineShareLabel()}" title="${lineShareLabel()}"><i class="fab fa-line" aria-hidden="true"></i></button>
-                                    <div class="expand-trigger cursor-pointer">
-                                        <span>${safeText(p[`title${lang.toUpperCase()}`] || p.titleTH)}</span>
-                                        <span class="text-xs font-semibold rounded-full px-2 py-1 ml-2 md:hidden" style="background:${badge.bg};color:${badge.text}">${safeText(badge.label)}</span>
-                                    </div>
-                                </div>
-                                <i class="fas fa-chevron-down text-xs text-muted ml-2 expand-icon lg:hidden expand-trigger cursor-pointer"></i>
-                            </div>
-                            <div class="expandable-content lg:hidden">
-                                <pre class="w-full text-xs p-2 mt-2 rounded bg-page whitespace-pre-wrap">${safeText(applyTone(p[`content${lang.toUpperCase()}`] || p.contentTH))}</pre>
-                            </div>
-                        </td>
-                        <td class="py-3 px-2 hidden md:table-cell">
-                             <span class="text-xs font-semibold rounded-full px-2 py-1" style="background:${badge.bg};color:${badge.text}">
-                                 <span class="w-2 h-2 rounded-full inline-block mr-1" style="background:${badge.dot}"></span>
-                                 ${safeText(badge.label)}
-                             </span>
-                        </td>
-                        <td class="py-3 px-2 text-sm text-muted hidden lg:table-cell truncate max-w-xs">${safeText(applyTone(p[`content${lang.toUpperCase()}`] || p.contentTH))}</td>
-                        <td class="py-3 px-2">
-                            <div class="flex items-center justify-end gap-3">
-                                <button data-id="${safeText(p.id)}" data-action="edit" class="text-sm text-accent hover:text-accent-2" title="${UI_STRINGS[currentLang].editBtn}"><i class="fas fa-edit"></i></button>
-                                <button data-id="${safeText(p.id)}" data-action="delete" class="text-sm text-red-500 hover:text-red-700" title="${UI_STRINGS[currentLang].deleteBtn}"><i class="fas fa-trash"></i></button>
-                            </div>
-                        </td>
-                        <td class="py-3 px-2 text-center text-muted">
-                            <span class="cursor-grab hidden md:inline-block" title="ลากเพื่อจัดลำดับ"><i class="fas fa-grip-vertical"></i></span>
-                            <span class="inline-flex flex-col md:hidden">
-                                <button data-id="${safeText(p.id)}" data-action="move-up" ${canReorder() ? "" : "disabled"} aria-label="เลื่อนขึ้น" class="px-2 py-1 text-muted hover:text-main"><i class="fas fa-chevron-up text-xs"></i></button>
-                                <button data-id="${safeText(p.id)}" data-action="move-down" ${canReorder() ? "" : "disabled"} aria-label="เลื่อนลง" class="px-2 py-1 text-muted hover:text-main"><i class="fas fa-chevron-down text-xs"></i></button>
-                            </span>
-                        </td>
-                    </tr>
-                    `;
-                }).join('') || (() => {
-                    const hasFilters = searchTerm || currentBusiness !== 'all';
-                    return `<tr><td colspan="5" class="py-10 text-center text-muted">
-                        <i class="fas fa-inbox text-3xl mb-2 block"></i>
-                        <p>${hasFilters ? UI_STRINGS[lang].noDataFiltered : UI_STRINGS[lang].noData}</p>
-                        ${hasFilters ? `<button id="clear-filters-btn" class="mt-3 text-accent hover:underline text-sm">${UI_STRINGS[lang].clearFilters}</button>` : ''}
-                    </td></tr>`;
-                })();
-
-                const clearFiltersBtn = $('#clear-filters-btn');
-                if (clearFiltersBtn) {
-                    clearFiltersBtn.addEventListener('click', () => {
-                        $searchInput.value = '';
-                        updateSearchClearVisibility();
-                        setBusiness('all');
-                    });
-                }
-
+                const reorder = canReorder();
+                $tableBody.innerHTML = displayed.map((preset, index) => {
+                    const id = safeText(preset.id);
+                    const badge = businessLabel(preset.prop);
+                    const title = preset['title' + lang] || preset.titleTH;
+                    const controls = !managingPresets ? '' : arrangingPresets
+                        ? `<div class="reply-row-actions">
+                            <button type="button" data-action="move-up" class="reply-control btn-outline" ${reorder && index > 0 ? '' : 'disabled'} aria-label="${teamText('เลื่อนขึ้น', 'Move up')}">↑</button>
+                            <button type="button" data-action="move-down" class="reply-control btn-outline" ${reorder && index < displayed.length - 1 ? '' : 'disabled'} aria-label="${teamText('เลื่อนลง', 'Move down')}">↓</button>
+                        </div>`
+                        : `<div class="reply-row-actions">
+                            <button type="button" data-action="edit" class="reply-control btn-outline">${UI_STRINGS[currentLang].editBtn}</button>
+                            <button type="button" data-action="delete" class="reply-control btn-outline text-red-600">${UI_STRINGS[currentLang].deleteBtn}</button>
+                        </div>`;
+                    return `<li data-id="${id}" class="reply-row ${reorder ? 'cursor-move' : ''}" draggable="${reorder}">
+                        <button type="button" data-action="${managingPresets ? 'edit' : 'preview'}" ${arrangingPresets ? 'disabled' : ''}
+                            class="reply-row-title" aria-pressed="${!managingPresets && selectedPresetId === preset.id}">
+                            <span>${safeText(title)}</span>
+                            <span class="reply-badge text-muted">${safeText(badge)}</span>
+                        </button>
+                        ${controls}
+                    </li>`;
+                }).join('') || `<li class="p-4 text-muted">
+                    ${searchTerm || currentBusiness !== 'all' ? UI_STRINGS[currentLang].noDataFiltered : UI_STRINGS[currentLang].noData}
+                </li>`;
                 addDragAndDropHandlers();
+                const orderHelp = $('#order-help');
+                orderHelp.hidden = !arrangingPresets || !managingPresets;
+                orderHelp.textContent = reorder ? teamText('ลากหรือใช้ปุ่มลูกศรเพื่อเปลี่ยนลำดับ', 'Drag or use the arrows to reorder.')
+                    : teamText('เลือกทุกธุรกิจและล้างคำค้นหาเพื่อจัดลำดับ', 'Select all businesses and clear search to reorder.');
+                renderReplyPreview();
             }
 
-            function renderBusinessChips() {
-                const chips = [{ id: 'all', label: UI_STRINGS[currentLang].all, dot: null }]
-                    .concat(allBusinesses.map(b => ({
-                        id: b.id,
-                        label: bizName(b),
-                        dot: (BUSINESS_COLORS[b.color] || BUSINESS_COLORS.blue).dot
-                    })));
-                $businessChips.innerHTML = chips.map(c => `
-                    <button class="chip" data-business="${c.id}" aria-pressed="${c.id === currentBusiness}">
-                        ${c.dot ? `<span class="chip-dot" style="background:${c.dot}"></span>` : `<i class="fas fa-layer-group text-xs"></i>`}
-                        <span>${safeText(c.label)}</span>
-                    </button>`).join('');
+            function renderBusinessPicker() {
+                $businessPicker.replaceChildren(new Option(teamText('ทุกธุรกิจ', 'All businesses'), 'all'),
+                    ...allBusinesses.map(business => new Option(bizName(business), business.id)));
+                $businessPicker.value = getBusiness(currentBusiness) ? currentBusiness : 'all';
+                renderView();
             }
+
+            function rememberReplyView() {
+                replyViews.write(currentBusiness, 'view', {
+                    query: $searchInput.value, id: selectedPresetId, previewOpen, view: activeView
+                });
+            }
+
+            function restoreReplyView() {
+                const saved = replyViews.read(currentBusiness, 'view');
+                selectedPresetId = saved?.id || '';
+                previewOpen = Boolean(saved?.previewOpen);
+                activeView = ['booking', 'slip'].includes(saved?.view) ? saved.view : 'messages';
+                $searchInput.value = saved?.query || '';
+                updateSearchClearVisibility();
+            }
+
             function setBusiness(id) {
+                if (id === currentBusiness) return;
+                const view = activeView;
+                rememberReplyView();
                 currentBusiness = id;
                 localStorage.setItem('appBusiness', id);
-                renderBusinessChips();
+                restoreReplyView();
+                if (!replyViews.read(currentBusiness, 'view')) activeView = view;
+                renderBusinessPicker();
                 renderTable();
-                // แจ้งการ์ดสลิปให้สลับไปธุรกิจเดียวกันโดยอัตโนมัติ
-                document.dispatchEvent(new CustomEvent('activeBusinessChanged', { detail: id }));
+                document.dispatchEvent(new Event('activeBusinessChanged'));
             }
-            $businessChips.addEventListener('click', (e) => {
-                const chip = e.target.closest('button[data-business]');
-                if (chip) setBusiness(chip.dataset.business);
+
+            function renderView() {
+                for (const button of $$('[data-view]')) {
+                    const active = activeView === button.dataset.view;
+                    button.setAttribute('aria-pressed', active);
+                    $('#' + button.getAttribute('aria-controls')).hidden = !active;
+                }
+                const business = getBusiness(currentBusiness);
+                const notices = [
+                    ['booking', !business],
+                    ['slip', !business || !['stay', 'travel'].includes(business.slipType)]
+                ];
+                for (const [type, show] of notices) {
+                    const notice = $('#' + type + '-notice');
+                    notice.hidden = !show;
+                    notice.textContent = business
+                        ? teamText('ธุรกิจนี้ยังไม่ได้ตั้งค่ารูปแบบสลิป', 'No slip format is set for this business.')
+                        : teamText('เลือกธุรกิจด้านบนก่อนสร้างข้อความ', 'Select a business above first.');
+                }
+                $('#confirmation-generator').hidden = notices[0][1];
+                $('#final-slip-generator').hidden = notices[1][1];
+                for (const label of $$('[data-form-business]')) label.textContent = business ? bizName(business) : '';
+                $('#messages-panel').toggleAttribute('data-manage', managingPresets);
+                $('#messages-panel').toggleAttribute('data-preview-open', previewOpen && Boolean(selectedPresetId));
+                $('#manage-tools').hidden = !managingPresets;
+            }
+
+            function selectedReplyPreset() {
+                return allPresets.find(preset => preset.id === selectedPresetId &&
+                    (currentBusiness === 'all' || preset.prop === currentBusiness || preset.prop === 'all'));
+            }
+
+            function renderReplyPreview() {
+                const preset = selectedReplyPreset();
+                $('#reply-empty').hidden = Boolean(preset);
+                $('#reply-message').hidden = !preset;
+                if (!preset) {
+                    $('#messages-panel').removeAttribute('data-preview-open');
+                    return;
+                }
+                const templateKey = currentLang + ':' + preset.id;
+                const replyBusiness = currentBusiness === 'all' ? preset.prop : currentBusiness;
+                const original = preset['content' + currentLang.toUpperCase()] || preset.contentTH || '';
+                const text = replyDrafts.read(replyBusiness, 'preset', templateKey)?.text ?? applyTone(original);
+                $('#reply-business').textContent = businessLabel(replyBusiness);
+                $('#reply-title').textContent = preset['title' + currentLang.toUpperCase()] || preset.titleTH;
+                const textarea = $('#reply-draft');
+                if (textarea.value !== text) textarea.value = text;
+                $('#messages-panel').toggleAttribute('data-preview-open', previewOpen);
+            }
+
+            function openPresetPreview(id) {
+                selectedPresetId = id;
+                previewOpen = true;
+                rememberReplyView();
+                renderTable();
+                if (!matchMedia('(min-width: 56rem)').matches) {
+                    $('#reply-back').focus({ preventScroll: true });
+                    $('#reply-preview').scrollIntoView({ block: 'nearest' });
+                }
+            }
+
+            function startManaging() {
+                $('#management-menu').open = false;
+                activeView = 'messages';
+                managingPresets = true;
+                renderView();
+                renderTable();
+                $('#create-new-btn').focus();
+            }
+
+            function updateReplyLabels() {
+                const labels = [
+                    ['management-label', '⋯ จัดการ', '⋯ Manage'], ['business-picker-label', 'ธุรกิจ', 'Business'],
+                    ['search-label', 'ค้นหาข้อความ', 'Search messages'], ['tab-messages', 'ข้อความ', 'Messages'],
+                    ['tab-booking', 'ยืนยันการจอง', 'Booking'], ['tab-slip', 'สลิป', 'Slip'],
+                    ['manage-presets-btn', 'จัดการข้อความ', 'Manage messages'], ['exit-manage', 'กลับไปตอบลูกค้า', 'Back to replies'],
+                    ['create-new-btn', 'สร้างข้อความใหม่', 'New template'], ['sort-label', 'เรียงตาม', 'Sort by'],
+                    ['reply-back', '← กลับไปรายการ', '← Back to messages'], ['reply-empty', 'เลือกข้อความจากรายการเพื่อดูตัวอย่าง', 'Select a message to preview.'],
+                    ['reply-draft-label', 'ร่างข้อความ', 'Message draft']
+                ];
+                for (const [id, th, en] of labels) $('#' + id).textContent = teamText(th, en);
+                $('#copy-reply span').textContent = UI_STRINGS[currentLang].copyBtn;
+                $('#share-reply span').textContent = lineShareLabel();
+                $('#search-input').placeholder = UI_STRINGS[currentLang].searchPlaceholder;
+                $('#search-clear').setAttribute('aria-label', teamText('ล้างคำค้นหา', 'Clear search'));
+                $('#toggle-order').textContent = arrangingPresets ? teamText('จบการจัดลำดับ', 'Finish reordering') : teamText('จัดลำดับ', 'Reorder');
+                $('#toggle-order').setAttribute('aria-pressed', arrangingPresets);
+                const sortOptions = $('#preset-sort').options;
+                sortOptions[0].textContent = teamText('ลำดับที่บันทึก', 'Saved order');
+                sortOptions[1].textContent = teamText('ชื่อข้อความ', 'Message name');
+                sortOptions[2].textContent = teamText('ชื่อข้อความ (ย้อนลำดับ)', 'Message name (descending)');
+                sortOptions[3].textContent = teamText('ธุรกิจ', 'Business');
+                sortOptions[4].textContent = teamText('ธุรกิจ (ย้อนลำดับ)', 'Business (descending)');
+            }
+
+            $businessPicker.addEventListener('change', () => setBusiness($businessPicker.value));
+            for (const button of $$('[data-view]')) {
+                button.addEventListener('click', () => {
+                    activeView = button.dataset.view;
+                    managingPresets = arrangingPresets = false;
+                    rememberReplyView();
+                    renderView();
+                    renderTable();
+                });
+            }
+            $('#manage-presets-btn').addEventListener('click', startManaging);
+            $('#exit-manage').addEventListener('click', () => {
+                managingPresets = arrangingPresets = false;
+                updateReplyLabels();
+                renderView();
+                renderTable();
+                $('#management-label').focus();
             });
+            $('#toggle-order').addEventListener('click', () => {
+                arrangingPresets = !arrangingPresets;
+                if (arrangingPresets) {
+                    sortBy = 'order';
+                    $('#preset-sort').value = 'order';
+                }
+                updateReplyLabels();
+                renderTable();
+            });
+            $('#preset-sort').addEventListener('change', event => {
+                sortBy = event.target.value;
+                if (sortBy !== 'order') arrangingPresets = false;
+                updateReplyLabels();
+                renderTable();
+            });
+            $('#reply-back').addEventListener('click', () => {
+                previewOpen = false;
+                rememberReplyView();
+                renderView();
+                [...$$('[data-action="preview"]')].find(button => button.closest('li').dataset.id === selectedPresetId)?.focus();
+            });
+            $('#reply-draft').addEventListener('input', event => {
+                const preset = selectedReplyPreset();
+                if (!preset) return;
+                const business = currentBusiness === 'all' ? preset.prop : currentBusiness;
+                replyDrafts.write(business, 'preset', { text: event.target.value }, currentLang + ':' + preset.id);
+            });
+            $('#copy-reply').addEventListener('click', event => {
+                const text = $('#reply-draft').value;
+                if (text.trim()) copyText(text, event.currentTarget);
+                else setToast(UI_STRINGS[currentLang].copyEmpty, 'error');
+            });
+            $('#share-reply').addEventListener('click', () => {
+                const preset = selectedReplyPreset();
+                if (!preset) return;
+                const text = $('#reply-draft').value;
+                const original = preset['content' + currentLang.toUpperCase()] || preset.contentTH || '';
+                shareToLine(text, text !== applyTone(original));
+            });
+            for (const id of ['manage-business-btn', 'open-backup']) {
+                $('#' + id).addEventListener('click', () => { $('#management-menu').open = false; });
+            }
 
             // แสดงวันที่แบบ วัน/เดือน/ปี ค.ศ. เต็ม (18/07/2026) ทับช่อง input type=date
             function fmtDDMMYYYY(v) {
@@ -1163,17 +1240,11 @@
                 if (result === 'busy') setToast(teamText('ปิดเมนูแชร์เดิมแล้วกดอีกครั้ง',
                     'Close the current share menu and try again.'), 'info');
             }
-            function renderSkeleton(rows = 5) {
-                $tableBody.innerHTML = Array.from({ length: rows }).map(() => `
-                    <tr>
-                        <td class="py-3 px-2"><div class="flex items-center gap-3"><div class="skeleton w-8 h-8 rounded-full flex-shrink-0"></div><div class="skeleton h-4 w-2/3"></div></div></td>
-                        <td class="py-3 px-2 hidden md:table-cell"><div class="skeleton h-5 w-24 rounded-full"></div></td>
-                        <td class="py-3 px-2 hidden lg:table-cell"><div class="skeleton h-4 w-full max-w-xs"></div></td>
-                        <td class="py-3 px-2"><div class="skeleton h-4 w-12 ml-auto"></div></td>
-                        <td class="py-3 px-2"></td>
-                    </tr>`).join('');
+            function renderSkeleton() {
+                $tableBody.innerHTML = Array.from({ length: 5 }, () =>
+                    '<li class="reply-row py-4"><span class="skeleton h-5 w-2/3"></span></li>').join('');
             }
-            
+
             function showPresetModal(preset = null) {
                 const isEditing = preset !== null;
                 const modalTitle = $('#preset-modal-title');
@@ -1420,7 +1491,7 @@
             });
 
             function addDragAndDropHandlers() {
-                const rows = $$('#presets-table-body tr[draggable="true"]');
+                const rows = $$('#preset-list li[draggable="true"]');
                 rows.forEach(row => {
                     row.addEventListener('dragstart', handleDragStart);
                     row.addEventListener('dragover', handleDragOver);
@@ -1438,7 +1509,7 @@
             }
             function handleDragOver(e) {
                 e.preventDefault();
-                $$('#presets-table-body tr').forEach(row => row.classList.remove('drag-over'));
+                $$('#preset-list li').forEach(row => row.classList.remove('drag-over'));
                 if(this.draggable) {
                     this.classList.add('drag-over');
                 }
@@ -1460,7 +1531,7 @@
                 return false;
             }
             function handleDragEnd(e) {
-                $$('#presets-table-body tr').forEach(row => row.classList.remove('dragging', 'drag-over'));
+                $$('#preset-list li').forEach(row => row.classList.remove('dragging', 'drag-over'));
                 draggedItem = null;
                 const before = draggedOrder;
                 draggedOrder = null;
@@ -1481,6 +1552,7 @@
             // =================================================================
             function setLang(lang) {
                 currentLang = lang;
+                updateReplyLabels();
                 updateTeamLabels();
                 $langTh.setAttribute('aria-pressed', lang === 'th');
                 $langEn.setAttribute('aria-pressed', lang === 'en');
@@ -1500,7 +1572,6 @@
                 // Update new slip generator labels
                 $('#slip-title').textContent = lang === 'th' ? 'ออกสลิปยืนยันการจอง (Final Slip)' : 'Generate Final Slip';
                 $('#slip-desc').textContent = lang === 'th' ? 'เลือกธุรกิจแล้วกรอกข้อมูลลูกค้าเพื่อสร้างข้อความแบบฟอร์ม' : 'Select a business and fill in customer details to generate the slip';
-                $('#slip-business-label').textContent = lang === 'th' ? 'ธุรกิจ' : 'Business';
                 $('#slip-prop-label').textContent = lang === 'th' ? 'ที่พัก/บริการ' : 'Unit/Service';
                 if ($('#slip-channel-label')) $('#slip-channel-label').textContent = lang === 'th' ? 'ช่องทางการจอง' : 'Booking Channel';
                 $('#slip-name-label').textContent = lang === 'th' ? 'ชื่อผู้จอง' : 'Booker Name';
@@ -1547,11 +1618,11 @@
                 $('#preset-prop-label').textContent = UI_STRINGS[lang].businessLabel;
                 $('#business-form-title').textContent = editingBusinessId ? UI_STRINGS[lang].editBusinessTitle : UI_STRINGS[lang].addBusinessTitle;
                 $('#business-form-save span').textContent = editingBusinessId ? UI_STRINGS[lang].editModalSave : UI_STRINGS[lang].addBusinessBtn;
-                renderBusinessChips();
+                renderBusinessPicker();
                 if ($businessModal.classList.contains('flex')) renderBusinessList();
 
                 renderTable();
-                $('#confirmation-generator .ci-date').dispatchEvent(new Event('change'));
+                document.dispatchEvent(new Event('replyToneChanged'));
                 document.dispatchEvent(new Event('langChanged')); // Trigger slip update
             }
 
@@ -1561,10 +1632,10 @@
                 $toneKrub.setAttribute('aria-pressed', tone === 'krub');
                 localStorage.setItem('appTone', tone);
                 renderTable(); // Rerender table to apply new tone in previews
-                $('#confirmation-generator .ci-date').dispatchEvent(new Event('change'));
+                document.dispatchEvent(new Event('replyToneChanged'));
             }
             
-            $createNewBtn.addEventListener('click', () => showPresetModal());
+            $createNewBtn.addEventListener('click', () => { if (managingPresets) showPresetModal(); });
             
             $('#preset-modal-cancel').addEventListener('click', hidePresetModal);
 
@@ -1623,18 +1694,20 @@
 
             const $searchClear = $('#search-clear');
             function updateSearchClearVisibility() {
-                $searchClear.classList.toggle('hidden', !$searchInput.value);
+                $searchClear.hidden = !$searchInput.value;
             }
-            let searchDebounce = null;
-            $searchInput.addEventListener('input', () => {
+            function searchReplies() {
+                activeView = 'messages';
+                previewOpen = false;
                 updateSearchClearVisibility();
-                clearTimeout(searchDebounce);
-                searchDebounce = setTimeout(renderTable, 200);
-            });
+                rememberReplyView();
+                renderView();
+                renderTable();
+            }
+            $searchInput.addEventListener('input', searchReplies);
             $searchClear.addEventListener('click', () => {
                 $searchInput.value = '';
-                updateSearchClearVisibility();
-                renderTable();
+                searchReplies();
                 $searchInput.focus();
             });
             // ปิด modal ด้วยปุ่ม Esc หรือคลิกพื้นหลัง
@@ -1651,21 +1724,17 @@
             $tableBody.addEventListener('click', (e) => {
                 const button = e.target.closest('button[data-action]');
                 if (button) {
-                    const id = button.dataset.id;
+                    const id = button.closest('li[data-id]')?.dataset.id;
                     const action = button.dataset.action;
                     const preset = allPresets.find(p => p.id === id);
                     if (!preset) return;
 
-                    if (action === 'copy' || action === 'share-line') {
-                        const originalText = preset[`content${currentLang.toUpperCase()}`] || preset.contentTH;
-                        const text = applyTone(originalText);
-                        if (action === 'share-line') shareToLine(text);
-                        else copyText(text, button);
-                    }
-                    else if (action === 'edit') { showPresetModal(preset); }
+                    if (action === 'preview') { openPresetPreview(preset.id); return; }
+                    if (!managingPresets) return;
+                    if (action === 'edit') { showPresetModal(preset); }
                     else if (action === 'delete') {
                         const presetName = preset[`title${currentLang.toUpperCase()}`] || preset.titleTH;
-                        showConfirmModal(UI_STRINGS[currentLang].deleteConfirm(presetName), async () => {
+                        showConfirmModal(UI_STRINGS[currentLang].deleteConfirm(presetName) + ' · ' + businessLabel(preset.prop), async () => {
                             try {
                                 await trackWrite(() => teamData.removePreset(preset));
                                 setToast(UI_STRINGS[currentLang].deleteSuccess);
@@ -1677,7 +1746,7 @@
                     }
                     else if (action === 'move-up' || action === 'move-down') {
                         if (!canReorder()) return;
-                        const row = button.closest('tr');
+                        const row = button.closest('li');
                         const sibling = action === 'move-up' ? row.previousElementSibling : row.nextElementSibling;
                         if (sibling && sibling.draggable) {
                             if (action === 'move-up') {
@@ -1691,14 +1760,6 @@
                     return;
                 }
                 
-                // For mobile row expansion
-                const expandTrigger = e.target.closest('.expand-trigger');
-                if (expandTrigger) {
-                    const row = expandTrigger.closest('tr');
-                    if (row) {
-                        row.classList.toggle('is-expanded');
-                    }
-                }
             });
 
             $('#confirm-ok').addEventListener('click', () => { if (confirmCallback) { confirmCallback(); } hideConfirmModal(); });
@@ -1845,9 +1906,11 @@
             }
 
             function renderTeamData(refreshBusinesses) {
-                if (currentBusiness !== 'all' && !getBusiness(currentBusiness)) currentBusiness = 'all';
+                if (currentBusiness !== 'all' && !getBusiness(currentBusiness)) {
+                    setBusiness('all');
+                }
                 if (refreshBusinesses) {
-                    renderBusinessChips();
+                    renderBusinessPicker();
                     renderBusinessList();
                     document.dispatchEvent(new Event('businessesChanged'));
                 }
@@ -1982,6 +2045,10 @@
                 const savedLang = localStorage.getItem('appLang') || 'th';
                 const savedTone = localStorage.getItem('appTone') || 'krub';
                 currentBusiness = localStorage.getItem('appBusiness') || 'all';
+                replyDrafts.cleanExpired();
+                replyDrafts.migrate('confirmGenState', currentBusiness, 'booking');
+                replyViews.cleanExpired();
+                restoreReplyView();
                 applyTheme(savedTheme);
 
                 // ตั้งค่า UI ทั้งหมดก่อน แล้วจึงโหลดข้อมูล เพื่อให้หน้าจอใช้งานได้ทันทีแม้ฐานข้อมูลตอบช้า
