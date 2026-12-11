@@ -1,0 +1,93 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // teamAccess/{lowercase email} contains a viewer, editor, or admin role
+    // managed by Firebase project administrators. appConfig/access contains legacyAccess.
+    // presets and businesses use their document IDs as id and keep their own list order.
+    // Imported records also retain the UID of the administrator who created them.
+    function signedInWithGoogle() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string;
+    }
+
+    function role() {
+      let membership = /databases/$(database)/documents/teamAccess/$(request.auth.token.email.lower());
+      return exists(membership) ? get(membership).data.get('role', '') : '';
+    }
+
+    function legacyAccess() {
+      let config = /databases/$(database)/documents/appConfig/access;
+      return exists(config) && get(config).data.get('legacyAccess', false) == true;
+    }
+
+    function mayRead() {
+      return (signedInWithGoogle() && role() in ['viewer', 'editor', 'admin']) || legacyAccess();
+    }
+
+    function mayEdit() {
+      return (signedInWithGoogle() && role() != '')
+        ? role() in ['editor', 'admin'] : legacyAccess();
+    }
+
+    function validString(value, min, max) {
+      return value is string && value.size() >= min && value.size() <= max;
+    }
+
+    function validBase(data, id) {
+      return data.id == id && data.order is int && data.order >= 0
+        && data.order < 1000000000 && validString(data.get('importedBy', ''), 0, 128);
+    }
+
+    function validPreset(data, id) {
+      return data.keys().hasOnly(['id', 'order', 'prop', 'titleTH', 'titleEN', 'contentTH', 'contentEN', 'importedBy'])
+        && validBase(data, id) && data.prop is string && data.prop.matches('^[A-Za-z0-9_-]{1,128}$')
+        && validString(data.titleTH, 1, 512) && validString(data.get('titleEN', ''), 0, 512)
+        && validString(data.get('contentTH', ''), 0, 30000) && validString(data.get('contentEN', ''), 0, 30000);
+    }
+
+    function validBusiness(data, id) {
+      return id != 'all'
+        && data.keys().hasOnly(['id', 'order', 'nameTH', 'nameEN', 'color', 'slipType', 'units',
+          'slipTemplateTH', 'slipTemplateEN', 'importedBy'])
+        && validBase(data, id) && validString(data.nameTH, 1, 512)
+        && validString(data.get('nameEN', ''), 0, 512)
+        && data.get('color', 'blue') in ['blue', 'green', 'orange', 'purple', 'red', 'teal', 'pink', 'amber']
+        && data.get('slipType', 'none') in ['none', 'stay', 'travel']
+        && data.get('units', []) is list && data.get('units', []).size() <= 100
+        && validString(data.get('slipTemplateTH', ''), 0, 30000) && validString(data.get('slipTemplateEN', ''), 0, 30000);
+    }
+
+    function validImportAuthor() {
+      return !('importedBy' in request.resource.data)
+        || (signedInWithGoogle() && role() == 'admin' && request.resource.data.importedBy == request.auth.uid);
+    }
+
+    function importAuthorUnchanged() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['importedBy']);
+    }
+
+    match /teamAccess/{email} {
+      allow get: if signedInWithGoogle() && request.auth.token.email.lower() == email;
+    }
+
+    match /appConfig/access {
+      allow get: if signedInWithGoogle() && role() in ['viewer', 'editor', 'admin'];
+    }
+
+    match /presets/{id} {
+      allow read: if mayRead();
+      allow create: if mayEdit() && validPreset(request.resource.data, id) && validImportAuthor();
+      allow update: if mayEdit() && validPreset(request.resource.data, id) && importAuthorUnchanged();
+      allow delete: if mayEdit();
+    }
+
+    match /businesses/{id} {
+      allow read: if mayRead();
+      allow create: if mayEdit() && validBusiness(request.resource.data, id) && validImportAuthor();
+      allow update: if mayEdit() && validBusiness(request.resource.data, id) && importAuthorUnchanged();
+      allow delete: if mayEdit();
+    }
+  }
+}

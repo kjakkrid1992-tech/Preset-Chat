@@ -56,6 +56,7 @@
         .error-banner { background: #FDECEA; color: #B71C1C; border: 1px solid #F5C6C0; }
         [data-theme='dark'] .error-banner { background: rgba(198,40,40,.15); color: #EF9A9A; border-color: rgba(198,40,40,.4); }
         button:disabled { opacity: .55; cursor: not-allowed; }
+        button[hidden] { display: none; }
         /* Business selector chips */
         .chip { border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 999px; padding: 6px 14px; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 38px; transition: background .15s, color .15s; }
         .chip:hover { color: var(--text); }
@@ -135,6 +136,11 @@
             <button id="manage-business-btn" class="chip" title="เพิ่ม แก้ไข หรือลบธุรกิจ">
                 <i class="fas fa-gear"></i><span id="manage-business-btn-text">จัดการธุรกิจ</span>
             </button>
+            <button id="open-backup" type="button" class="chip">สำรองข้อมูล</button>
+            <button id="team-sign-in" type="button" class="chip" disabled>เข้าสู่ระบบ Google</button>
+            <button id="team-sign-out" type="button" class="chip" hidden>ออกจากระบบ</button>
+            <span id="team-role" class="text-xs text-muted" role="status"></span>
+            <span id="sync-status" class="text-xs text-muted" role="status">กำลังเชื่อมต่อ…</span>
         </div>
 
         <!-- Connection Error Banner -->
@@ -405,7 +411,22 @@
     <div id="toast" class="toast"></div>
 
     <!-- Firebase SDKs -->
+    <dialog id="backup-dialog" class="bg-card text-main border border-line rounded-2xl p-5 max-w-lg w-[calc(100%-2rem)]">
+        <div class="flex justify-between gap-3 items-center mb-4">
+            <h3 id="backup-heading" class="font-bold text-lg">สำรองเทมเพลตและธุรกิจ</h3>
+            <button id="close-backup" type="button" class="btn-outline rounded-full px-3 py-1">ปิด</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 mb-3">
+            <button id="export-backup" type="button" class="btn-primary rounded-full px-4 py-2" disabled>ดาวน์โหลด JSON</button>
+            <button id="preview-backup" type="button" class="btn-outline rounded-full px-4 py-2" disabled>ตรวจไฟล์ก่อนนำเข้า</button>
+            <button id="apply-backup" type="button" class="btn-primary rounded-full px-4 py-2" hidden disabled>เพิ่มรายการใหม่</button>
+            <input id="backup-file" type="file" accept=".json,application/json" hidden>
+        </div>
+        <p id="backup-status" class="text-sm text-muted mb-2" role="status"></p>
+        <ul id="backup-preview" class="text-sm max-h-56 overflow-auto divide-y divide-gray-300"></ul>
+    </dialog>
     <script type="module">
+        import { appendOrder, connectTeamData, EditConflict, makeBackup, ordered, parseBackup, planImport, safeText } from './team-data.mjs';
         document.addEventListener('DOMContentLoaded', async () => {
             // =================================================================
             // Firebase Setup
@@ -420,8 +441,10 @@
             };
             // โหลด Firebase SDK แบบ dynamic import: ถ้า CDN ล่มหรือออฟไลน์
             // หน้าเว็บและตัวสร้างข้อความยังใช้งานได้ และแสดงแบนเนอร์ให้กด "ลองใหม่" แทน
-            let db = null, presetsCollection = null, businessesCollection = null;
-            let collection, getDocs, doc, updateDoc, deleteDoc, writeBatch, query, orderBy, setDoc;
+            let db = null;
+            let teamData;
+            let teamSession = { user: null, role: '' };
+            let previewedBackup;
             async function connectFirebase() {
                 if (db) return true;
                 try {
@@ -429,11 +452,10 @@
                         import("https://www.gstatic.com/firebasejs/9.15.0/firebase-app.js"),
                         import("https://www.gstatic.com/firebasejs/9.15.0/firebase-firestore.js")
                     ]);
-                    ({ collection, getDocs, doc, updateDoc, deleteDoc, writeBatch, query, orderBy, setDoc } = fsMod);
                     const app = appMod.initializeApp(firebaseConfig);
                     db = fsMod.getFirestore(app);
-                    presetsCollection = collection(db, 'presets');
-                    businessesCollection = collection(db, 'businesses');
+                    teamData = connectTeamData(db, fsMod);
+                    startTeamAuth(app, fsMod);
                     return true;
                 } catch (e) {
                     console.error("Failed to load Firebase SDK", e);
@@ -465,21 +487,6 @@
             // =================================================================
             // Data and State
             // =================================================================
-            const DEFAULT_PRESETS_DATA = [
-                { id: 'avail', order: 0, titleTH: 'ตอบกลับ: มีห้องว่าง', titleEN: 'Reply: Available', prop: 'all', contentTH: 'ตอนนี้มีห้องว่างค่ะ รบกวนแจ้งวันที่เช็คอิน–เช็คเอาต์ และจำนวนผู้เข้าพัก เพื่อเราจะได้ตรวจสอบและยืนยันให้อีกครั้งนะคะ', contentEN: 'We currently have availability. Please share your check-in/check-out dates and number of guests, and we’ll confirm for you.' },
-                { id: 'no-avail', order: 1, titleTH: 'ตอบกลับ: ห้องเต็ม', titleEN: 'Reply: Not Available', prop: 'all', contentTH: 'ขออภัยค่ะ วันที่ที่ต้องการเข้าพัก ห้องเต็มแล้วนะคะ', contentEN: 'Sorry, the requested dates are fully booked.' },
-                { id: 'price-house', order: 2, titleTH: 'ราคาบ้านเจอกัน', titleEN: 'Baan Jerkan Price', prop: 'all', contentTH: 'บ้านเจอกัน — ศุกร์–เสาร์ 4,500 บาท/คืน, อาทิตย์–พฤหัสบดี 4,000 บาท/คืน (ราคารวมทุกอย่างแล้ว ไม่มีบริการอาหารเช้าและครัว)\n• 3 ห้องนอน (แอร์) | 2 ห้องน้ำ | 4 เตียงคิงส์ไซส์ — พักมาตรฐาน 8 ท่าน\n• ชุดเครื่องนอนและผ้าขนหนูสำหรับ 8 ท่าน\n• เตียงเสริม (จำนวนจำกัด) 300 บาท/คืน\n• ระเบียงชมวิวและพื้นที่ส่วนกลาง • ฟรีจักรยาน 2 คัน\n• สามารถนำอาหารเข้ามาทานได้ (มีจาน–ชามบริการสำหรับ 8 ท่าน)\n• ที่จอดรถ 2 คันภายในที่พัก\n📍 แผนที่: https://maps.app.goo.gl/Hx1n1DxjSvUoYnWC8', contentEN: 'Baan Jerkan — Fri–Sat 4,500 THB/night, Sun–Thu 4,000 THB/night (all-in price; no breakfast or kitchen service)\n• 3 bedrooms (A/C) | 2 bathrooms | 4 king-size beds — standard 8 guests\n• Bed linen and towels for 8 guests\n• Extra bed (limited) 300 THB/night\n• View balcony and shared area • 2 bicycles free\n• Guests may bring food (plates and bowls for 8 provided)\n• Parking for 2 cars inside\n📍 Map: https://maps.app.goo.gl/Hx1n1DxjSvUoYnWC8' },
-                { id: 'price-inn1', order: 3, titleTH: 'ราคาลอสอินน์นคร ชั้น 1', titleEN: 'Los Inn Nakhon Fl. 1 Price', prop: 'all', contentTH: 'ลอสอินน์นคร ชั้น 1 (Family Room) — 2,000 บาท/คืน (ราคารวมทุกอย่างแล้ว ไม่มีบริการอาหารเช้าและครัว)\n• ห้องพักชั้น 1 ทั้งชั้น | 1 ห้องนอนสำหรับครอบครัว (แอร์)\n• 3 เตียงคิงส์ไซส์ — พักมาตรฐาน 6 ท่าน\n• 1 ห้องน้ำ\n• พื้นที่ส่วนกลางและเคาน์เตอร์ครัวขนาดเล็ก\n• ชุดเครื่องนอนและผ้าขนหนูสำหรับ 6 ท่าน\n• เตียงเสริม (จำนวนจำกัด) 300 บาท/คืน\n• สามารถนำอาหารเข้ามาทานได้ (มีจาน–ชามบริการสำหรับ 6 ท่าน)\n• มีที่จอดรถภายใน (จอดได้ 2 คัน)\n📍 แผนที่: https://maps.app.goo.gl/qUUuyqxfyezGRVmG6', contentEN: 'Los Inn Nakhon — Floor 1 (Family Room) — 2,000 THB/night (all-in; no breakfast or kitchen service)\n• Entire 1st floor | 1 family bedroom (A/C)\n• 3 king-size beds — standard 6 guests\n• 1 bathroom\n• Shared area and small pantry\n• Bed linen and towels for 6 guests\n• Extra bed (limited) 300 THB/night\n• Guests may bring food (plates and bowls for 6 provided)\n• On-site parking (2 cars)\n📍 Map: https://maps.app.goo.gl/qUUuyqxfyezGRVmG6' },
-                { id: 'price-inn2', order: 4, titleTH: 'ราคาลอสอินน์นคร ชั้น 2', titleEN: 'Los Inn Nakhon Fl. 2 Price', prop: 'all', contentTH: 'ลอสอินน์นคร ชั้น 2 (Two-Bedroom) — 2,500 บาท/คืน (ราคารวมทุกอย่างแล้ว ไม่มีบริการอาหารเช้าและครัว)\n• ห้องพักชั้น 2 ทั้งชั้น\n• 2 ห้องนอน (รวม 4 เตียงคิงส์ไซส์) — พักมาตรฐาน 8 ท่าน\n  – ห้องสำหรับครอบครัว: 3 เตียงคิงส์ไซส์\n  – ห้องนอนเดี่ยว: 1 เตียงคิงส์ไซส์\n• 3 ห้องน้ำ\n• พื้นที่ส่วนกลางในห้องสำหรับครอบครัว และเคาน์เตอร์ครัวขนาดเล็ก\n• ชุดเครื่องนอนและผ้าขนหนูสำหรับ 8 ท่าน\n• เตียงเสริม (จำนวนจำกัด) 300 บาท/คืน\n• สามารถนำอาหารเข้ามาทานได้ (มีจาน–ชามบริการสำหรับ 8 ท่าน)\n• มีที่จอดรถภายใน (จอดได้ 2 คัน)\n• ขึ้นลงทางบันได\n📍 แผนที่: https://maps.app.goo.gl/qUUuyqxfyezGRVmG6', contentEN: 'Los Inn Nakhon — Floor 2 (Two-Bedroom) — 2,500 THB/night (all-in; no breakfast or kitchen service)\n• Entire 2nd floor\n• 2 bedrooms (total 4 king-size beds) — standard 8 guests\n  – Family room: 3 king-size beds\n  – Single bedroom: 1 king-size bed\n• 3 bathrooms\n• Family-room living area and small pantry\n• Bed linen and towels for 8 guests\n• Extra bed (limited) 300 THB/night\n• Guests may bring food (plates and bowls for 8 provided)\n• On-site parking (2 cars)\n• Stairs only\n📍 Map: https://maps.app.goo.gl/qUUuyqxfyezGRVmG6' },
-                { id: 'price-inn3', order: 5, titleTH: 'ราคาลอสอินน์นคร ชั้น 3', titleEN: 'Los Inn Nakhon Fl. 3 Price', prop: 'all', contentTH: 'ลอสอินน์นคร ชั้น 3 (Two-Bedroom) — 2,500 บาท/คืน (ราคารวมทุกอย่างแล้ว ไม่มีบริการอาหารเช้าและครัว)\n• ห้องพักชั้น 3 ทั้งชั้น\n• 2 ห้องนอน (รวม 4 เตียงคิงส์ไซส์) — พักมาตรฐาน 8 ท่าน\n  – ห้องสำหรับครอบครัว: 3 เตียงคิงส์ไซส์\n  – ห้องนอนเดี่ยว: 1 เตียงคิงส์ไซส์\n• 3 ห้องน้ำ\n• พื้นที่ส่วนกลางในห้องสำหรับครอบครัว และเคาน์เตอร์ครัวขนาดเล็ก\n• ชุดเครื่องนอนและผ้าขนหนูสำหรับ 8 ท่าน\n• เตียงเสริม (จำนวนจำกัด) 300 บาท/คืน\n• สามารถนำอาหารเข้ามาทานได้ (มีจาน–ชามบริการสำหรับ 8 ท่าน)\n• มีที่จอดรถภายใน (จอดได้ 2 คัน)\n• ขึ้นลงทางบันไดเท่านั้น (อาจไม่เหมาะสำหรับผู้ที่ขึ้นบันไดลำบาก)\n📍 แผนที่: https://maps.app.goo.gl/qUUuyqxfyezGRVmG6', contentEN: 'Los Inn Nakhon — Floor 3 (Two-Bedroom) — 2,500 THB/night (all-in; no breakfast or kitchen service)\n• Entire 3rd floor\n• 2 bedrooms (total 4 king-size beds) — standard 8 guests\n  – Family room: 3 king-size beds\n  – Single bedroom: 1 king-size bed\n• 3 bathrooms\n• Family-room living area and small pantry\n• Bed linen and towels for 8 guests\n• Extra bed (limited) 300 THB/night\n• Guests may bring food (plates and bowls for 8 provided)\n• On-site parking (2 cars)\n• Stairs only (may not suit guests with mobility issues)\n📍 Map: https://maps.app.goo.gl/qUUuyqxfyezGRVmG6' },
-                { id: 'paid', order: 6, titleTH: 'วิธีชำระเงิน/มัดจำ', titleEN: 'Payment/Deposit Method', prop: 'all', contentTH: 'สามารถชำระเต็มจำนวน หรือโอนมัดจำ 50% เพื่อยืนยันการจอง หลังโอนรบกวนส่งสลิป พร้อมแจ้งชื่อผู้จอง เบอร์โทร และจำนวนผู้เข้าพักค่ะ\nธนาคาร: ทหารไทยธนชาต (TTB)\nเลขที่บัญชี: 321-2-76785-3\nชื่อบัญชี: บจก.บ้านเจอกัน (BAANJERKAN)', contentEN: 'You can pay in full or transfer a 50% deposit to confirm your booking. After payment, please send the slip together with the booker’s full name, phone number, and number of guests.\nBank: TTB (TMBThanachart Bank)\nAccount No.: 321-2-76785-3\nAccount Name: BAANJERKAN Co., Ltd.' },
-                { id: 'checkin-house', order: 7, titleTH: 'รายละเอียดเช็คอิน (บ้านเจอกัน)', titleEN: 'Check-in Details (Baan Jerkan)', prop: 'all', contentTH: 'เช็คอิน 14:00–24:00 น.\nเช็คเอาท์ ก่อน 12:00 น.\n\nก่อนถึงที่พักประมาณ 30 นาที รบกวนโทรแจ้งที่เบอร์\n097-2161112 หรือ 095-5153834\n(เพื่อจัดส่งกุญแจให้ค่ะ)', contentEN: 'Check-in 14:00–24:00\nCheck-out before 12:00\n\nPlease call 30 minutes before arrival at\n097-2161112 or 095-5153834\n(so we can deliver the keys)' },
-                { id: 'checkin-inn', order: 8, titleTH: 'รายละเอียดเช็คอิน (ลอสอินน์นคร)', titleEN: 'Check-in Details (Los Inn)', prop: 'all', contentTH: 'เช็คอิน 14:00–21:00 น.\nเช็คเอาท์ ก่อน 12:00 น.\n\n> ติดต่อรับกุญแจได้ที่เคาน์เตอร์แคชเชียร์ "ร้าน เจอกันคราฟท์" (ร้านของฝากของที่พัก ชั้นล่างสุด)\n> เบอร์ติดต่อ 097-2161112 , 095-5153834', contentEN: 'Check-in 14:00–21:00\nCheck-out before 12:00\n\n> Get keys at the cashier counter “Jerkan Craft” (souvenir shop on the ground floor)\n> Contact 097-2161112, 095-5153834' },
-                { id: 'map', order: 9, titleTH: 'แผนที่', titleEN: 'Map', prop: 'all', contentTH: 'บ้านเจอกัน: https://maps.app.goo.gl/Hx1n1DxjSvUoYnWC8\nลอสอินน์นคร: https://maps.app.goo.gl/qUUuyqxfyezGRVmG6', contentEN: 'Baan Jerkan: https://maps.app.goo.gl/Hx1n1DxjSvUoYnWC8\nLos Inn Nakhon: https://maps.app.goo.gl/qUUuyqxfyezGRVmG6' },
-                { id: 'extra-bed', order: 10, titleTH: 'เตียงเสริม', titleEN: 'Extra Bed', prop: 'all', contentTH: 'เตียงเสริม (จำนวนจำกัด) 300 บาท/คืน', contentEN: 'Extra bed (limited) 300 THB/night' },
-                { id: 'pet', order: 11, titleTH: 'นโยบายสัตว์เลี้ยง', titleEN: 'Pet Policy', prop: 'all', contentTH: 'ทางที่พักขอความร่วมมือ ไม่ให้นำสุนัขเข้าภายในห้องนอน\nเพื่อรักษาความสะอาดและความสะดวกสำหรับลูกค้าท่านถัดไปนะคะ 🙏\n\nในกรณีที่ตรวจพบการฝ่าฝืน ทางที่พักขออนุญาตเรียกเก็บค่าปรับ 1,000 บาท\nเพื่อชดเชยค่าทำความสะอาดและดูแลรักษาที่พักให้พร้อมใช้งานค่ะ\n\nขอบคุณพี่ลูกค้ามาก ๆ ค่ะที่ให้ความร่วมมือค่ะ', contentEN: 'Pet policy: Please keep dogs out of the bedrooms to maintain cleanliness and comfort for the next guests. 🙏\nIf we detect a violation, a 1,000 THB cleaning fee will apply.\nThank you very much for your cooperation.' },
-                { id: 'cancel', order: 12, titleTH: 'นโยบายการยกเลิก', titleEN: 'Cancellation Policy', prop: 'all', contentTH: 'นโยบายยกเลิก: แจ้งยกเลิกก่อนวันเข้าพัก 14 วันขึ้นไป คืนเงินเต็มจำนวน / น้อยกว่า 14 วัน ไม่สามารถคืนเงินได้', contentEN: 'Cancellation policy: Cancel at least 14 days before check-in for a full refund. Less than 14 days is non-refundable.' }
-            ];
             const UI_STRINGS = {
                 th: { title: 'แดชบอร์ดจัดการข้อความ', create: 'สร้างข้อความใหม่', searchPlaceholder: 'ค้นหาข้อความ...', filterLabel: 'ตัวกรอง:', all: 'ทั้งหมด', house: 'บ้านเจอกัน', inn: 'ลอสอินน์นคร', colName: 'ชื่อข้อความ', colType: 'ธุรกิจ', colExample: 'ข้อความตัวอย่าง', colActions: 'การจัดการ', editBtn: 'แก้ไข', copyBtn: 'คัดลอก', deleteBtn: 'ลบ', noData: 'ยังไม่มีข้อความ กดปุ่ม "สร้างข้อความใหม่" เพื่อเริ่มต้น', noDataFiltered: 'ไม่พบข้อความที่ตรงกับคำค้นหาหรือตัวกรอง', clearFilters: 'ล้างการค้นหา', editModalTitle: 'แก้ไขข้อความ', addModalTitle: 'สร้างข้อความใหม่', editModalSave: 'บันทึก', editModalSaving: 'กำลังบันทึก...', editModalCancel: 'ยกเลิก', confirmTitle: 'ยืนยันการลบ', confirmMessage: 'คุณแน่ใจหรือไม่?', confirmOk: 'ลบข้อความ', confirmCancel: 'ยกเลิก', copySuccess: 'คัดลอกเรียบร้อยแล้ว', copyFail: 'คัดลอกไม่สำเร็จ กรุณาลองใหม่', copyEmpty: 'กรุณากรอกข้อมูลให้ครบก่อนคัดลอก', deleteConfirm: (name) => `ต้องการลบ "${name}" หรือไม่? การลบไม่สามารถย้อนกลับได้`, deleteSuccess: 'ลบข้อความเรียบร้อยแล้ว', deleteFail: 'ลบไม่สำเร็จ กรุณาลองใหม่', createSuccess: 'สร้างข้อความใหม่เรียบร้อยแล้ว', editSuccess: 'แก้ไขข้อความเรียบร้อยแล้ว', saveFail: 'บันทึกไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่อแล้วลองใหม่', titleRequired: 'กรุณาใส่ชื่อข้อความภาษาไทย', orderSaved: 'บันทึกลำดับใหม่แล้ว', orderFail: 'บันทึกลำดับไม่สำเร็จ กรุณาลองใหม่', depositWarning: 'ยอดมัดจำมากกว่ายอดรวม กรุณาตรวจสอบตัวเลขอีกครั้ง', loadErrorTitle: 'ไม่สามารถเชื่อมต่อฐานข้อมูลได้', loadErrorDesc: 'โปรดตรวจสอบอินเทอร์เน็ตของคุณ แล้วลองใหม่อีกครั้ง', retry: 'ลองใหม่', manageBusinesses: 'จัดการธุรกิจ', addBusinessTitle: 'เพิ่มธุรกิจใหม่', editBusinessTitle: 'แก้ไขธุรกิจ', businessNameTH: 'ชื่อธุรกิจ (TH)', businessNameEN: 'ชื่อธุรกิจ (EN)', businessColor: 'สีป้ายกำกับ', addBusinessBtn: 'เพิ่มธุรกิจ', businessLabel: 'ธุรกิจ', businessRequired: 'กรุณาใส่ชื่อธุรกิจภาษาไทย', businessSaved: 'บันทึกธุรกิจเรียบร้อยแล้ว', businessDeleted: 'ลบธุรกิจเรียบร้อยแล้ว', businessDeleteFail: 'ลบธุรกิจไม่สำเร็จ กรุณาลองใหม่', deleteBusinessConfirm: (name, count) => count > 0 ? `ต้องการลบธุรกิจ "${name}" หรือไม่? ข้อความ ${count} รายการของธุรกิจนี้จะถูกย้ายไปหมวด "ทั้งหมด"` : `ต้องการลบธุรกิจ "${name}" หรือไม่?`, confirmGeneratorTitle: 'สร้างข้อความยืนยันการจอง', confirmGeneratorDesc: 'กรอกวันที่เพื่อสร้างข้อความ', checkinLabel: 'เช็คอิน', checkoutLabel: 'เช็คเอาต์', nightsLabel: 'คืน', confirmMsg: (ci, co, n) => `ยืนยันการจอง เช็คอิน <span class="highlight">${ci}</span> เช็คเอาท์ <span class="highlight">${co}</span> จำนวน <span class="highlight">${n} คืน</span>\nรบกวนขอ ชื่อ–นามสกุล ผู้จอง และเบอร์โทรค่ะ` },
                 en: { title: 'Message Management Dashboard', create: 'Create New Message', searchPlaceholder: 'Search messages...', filterLabel: 'Filter:', all: 'All', house: 'Baan Jerkan', inn: 'Los Inn Nakhon', colName: 'Message Name', colType: 'Business', colExample: 'Example Message', colActions: 'Actions', editBtn: 'Edit', copyBtn: 'Copy', deleteBtn: 'Delete', noData: 'No messages yet. Click "Create New Message" to get started', noDataFiltered: 'No messages match your search or filter', clearFilters: 'Clear search', editModalTitle: 'Edit Message', addModalTitle: 'Create New Message', editModalSave: 'Save', editModalSaving: 'Saving...', editModalCancel: 'Cancel', confirmTitle: 'Confirm Deletion', confirmMessage: 'Are you sure?', confirmOk: 'Delete', confirmCancel: 'Cancel', copySuccess: 'Copied to clipboard', copyFail: 'Copy failed, please try again', copyEmpty: 'Please fill in the details before copying', deleteConfirm: (name) => `Delete "${name}"? This cannot be undone.`, deleteSuccess: 'Message deleted', deleteFail: 'Delete failed, please try again', createSuccess: 'New message created successfully', editSuccess: 'Message updated successfully', saveFail: 'Save failed. Please check your connection and try again', titleRequired: 'Please enter the Thai message name', orderSaved: 'New order saved', orderFail: 'Failed to save order, please try again', depositWarning: 'Deposit is greater than the total. Please double-check the amounts', loadErrorTitle: 'Cannot connect to the database', loadErrorDesc: 'Please check your internet connection and try again', retry: 'Retry', manageBusinesses: 'Manage Businesses', addBusinessTitle: 'Add New Business', editBusinessTitle: 'Edit Business', businessNameTH: 'Business Name (TH)', businessNameEN: 'Business Name (EN)', businessColor: 'Badge Color', addBusinessBtn: 'Add Business', businessLabel: 'Business', businessRequired: 'Please enter the Thai business name', businessSaved: 'Business saved', businessDeleted: 'Business deleted', businessDeleteFail: 'Failed to delete business, please try again', deleteBusinessConfirm: (name, count) => count > 0 ? `Delete business "${name}"? Its ${count} message(s) will move to "All"` : `Delete business "${name}"?`, confirmGeneratorTitle: 'Generate Booking Confirmation', confirmGeneratorDesc: 'Fill dates to generate message', checkinLabel: 'Check-in', checkoutLabel: 'Check-out', nightsLabel: 'Nights', confirmMsg: (ci, co, n) => `Booking confirmation: Check-in <span class="highlight">${ci}</span> • Check-out <span class="highlight">${co}</span> • <span class="highlight">${n} night(s)</span>\nPlease share the booker’s full name and phone number.` }
@@ -523,13 +530,23 @@
             let allBusinesses = [];
             let currentBusiness = 'all';
             let currentSort = { by: 'order', dir: 'asc' };
-            let editingPresetId = null;
             let editingBusinessId = null;
+            let originalPreset;
+            let originalBusiness;
+            let rawBusinesses = [];
+            let stopTeamData;
+            let syncGeneration = 0;
+            let snapshots = {};
+            let hasRenderedData = false;
+            let syncFailed = false;
+            let writeCount = 0;
+            let reorderPending = false;
             let selectedBusinessColor = 'blue';
             let confirmCallback = null;
             let currentLang = 'th';
             let currentTone = 'krub';
             let draggedItem = null;
+            let draggedOrder = null;
 
             function bizName(b) { return (currentLang === 'en' && b.nameEN) ? b.nameEN : b.nameTH; }
             function getBusiness(id) { return allBusinesses.find(b => b.id === id); }
@@ -541,120 +558,57 @@
                 return { ...c, label: bizName(b) };
             }
 
-            async function seedInitialData() {
-                const batch = writeBatch(db);
-                DEFAULT_PRESETS_DATA.forEach(preset => {
-                    const docRef = doc(db, 'presets', preset.id);
-                    batch.set(docRef, preset);
-                });
-                await batch.commit();
-                return DEFAULT_PRESETS_DATA;
+            function withBusinessDefaults(business) {
+                if (business.slipType) return business;
+                const defaults = DEFAULT_BUSINESSES.find(item => item.id === business.id);
+                return { ...business, slipType: defaults?.slipType || 'none', units: defaults?.units || [],
+                    slipTemplateTH: '', slipTemplateEN: '' };
             }
-            async function loadPresetsFromFirebase() {
+
+            const teamText = (th, en) => currentLang === 'th' ? th : en;
+
+            function editError(error, fallback) {
+                return error instanceof EditConflict
+                    ? teamText('รายการเปลี่ยนแล้ว กรุณาคัดลอกข้อความที่กำลังแก้ แล้วเปิดรายการล่าสุดอีกครั้ง',
+                        'This item has changed. Copy your draft, then reopen the latest version.')
+                    : fallback;
+            }
+
+            async function trackWrite(action) {
+                writeCount++;
+                updateSyncStatus();
                 try {
-                    const q = query(presetsCollection, orderBy("order"));
-                    const querySnapshot = await getDocs(q);
-                    if (querySnapshot.empty) {
-                        return await seedInitialData();
-                    }
-                    const presets = [];
-                    querySnapshot.forEach((doc) => {
-                        presets.push(doc.data());
-                    });
-                    return presets;
-                } catch (e) {
-                    console.error("Failed to load presets from Firestore", e);
-                    return null;
+                    return await action();
+                } finally {
+                    writeCount--;
+                    updateSyncStatus();
                 }
             }
-            async function addPresetToFirebase(newPreset) {
-                const docRef = doc(db, 'presets', newPreset.id);
-                await setDoc(docRef, newPreset);
+
+            function canReorder() {
+                return syncIsCurrent() && !reorderPending && currentBusiness === 'all'
+                    && currentSort.by === 'order' && !$searchInput.value.trim();
             }
-            async function updatePresetInFirebase(id, data) {
-                const docRef = doc(db, 'presets', id);
-                await updateDoc(docRef, data);
-            }
-            async function deletePresetFromFirebase(id) {
-                await deleteDoc(doc(db, 'presets', id));
-            }
-            async function loadBusinessesFromFirebase() {
+
+            async function updateOrderInFirebase(before = allPresets) {
+                if (!canReorder()) { renderTable(); return; }
+                const ids = [...$tableBody.querySelectorAll('tr[data-id]')].map(row => row.dataset.id);
+                if (ids.length !== before.length || ids.every((id, i) => before[i].id === id)) {
+                    if (before !== allPresets) renderTable();
+                    return;
+                }
+                reorderPending = true;
                 try {
-                    const q = query(businessesCollection, orderBy("order"));
-                    const snap = await getDocs(q);
-                    if (snap.empty) {
-                        const batch = writeBatch(db);
-                        DEFAULT_BUSINESSES.forEach(b => batch.set(doc(db, 'businesses', b.id), b));
-                        await batch.commit();
-                        return DEFAULT_BUSINESSES.map(b => ({ ...b }));
-                    }
-                    const list = [];
-                    snap.forEach(d => list.push(d.data()));
-                    // Migration: ธุรกิจที่สร้างก่อนมีระบบสลิป ให้เติมค่าเริ่มต้น
-                    // (house/inn ได้ค่าสลิป "ที่พัก" ตามเดิม ธุรกิจอื่นเริ่มที่ "ไม่ใช้สลิป")
-                    const needsPatch = list.filter(b => !b.slipType);
-                    needsPatch.forEach(b => {
-                        const d = DEFAULT_BUSINESSES.find(x => x.id === b.id);
-                        b.slipType = d ? d.slipType : 'none';
-                        b.units = d ? d.units.map(u => ({ ...u })) : [];
-                        b.slipTemplateTH = '';
-                        b.slipTemplateEN = '';
-                    });
-                    if (needsPatch.length) {
-                        try {
-                            const batch = writeBatch(db);
-                            needsPatch.forEach(b => batch.set(doc(db, 'businesses', b.id), b));
-                            await batch.commit();
-                        } catch (e) {
-                            console.error("Failed to persist business slip migration", e);
-                        }
-                    }
-                    return list;
-                } catch (e) {
-                    console.error("Failed to load businesses from Firestore", e);
-                    return null;
+                    await trackWrite(() => teamData.reorder(before, ids));
+                    setToast(UI_STRINGS[currentLang].orderSaved);
+                } catch (error) {
+                    setToast(editError(error, UI_STRINGS[currentLang].orderFail), 'error');
+                } finally {
+                    reorderPending = false;
+                    renderTable();
                 }
             }
-            async function saveBusinessToFirebase(biz) {
-                await setDoc(doc(db, 'businesses', biz.id), biz);
-            }
-            // ลบธุรกิจ: ข้อความที่สังกัดธุรกิจนั้นจะถูกย้ายไปหมวด "ทั้งหมด" ในชุดคำสั่งเดียวกัน (ไม่มีข้อความหาย)
-            async function deleteBusinessAndReassign(id) {
-                const batch = writeBatch(db);
-                allPresets.filter(p => p.prop === id).forEach(p => {
-                    batch.update(doc(db, 'presets', p.id), { prop: 'all' });
-                });
-                batch.delete(doc(db, 'businesses', id));
-                await batch.commit();
-                allPresets.forEach(p => { if (p.prop === id) p.prop = 'all'; });
-            }
-            async function updateOrderInFirebase() {
-                const batch = writeBatch(db);
-                const rows = Array.from($tableBody.querySelectorAll('tr[draggable="true"]'));
-                let changed = false;
-                rows.forEach((row, index) => {
-                    const docId = row.dataset.id;
-                    if (docId) {
-                        const preset = allPresets.find(p => p.id === docId);
-                        if (preset && preset.order !== undefined && preset.order !== index) {
-                            changed = true;
-                            const docRef = doc(db, 'presets', docId);
-                            batch.update(docRef, { order: index });
-                            preset.order = index;
-                        }
-                    }
-                });
-                if (changed) {
-                    try {
-                        await batch.commit();
-                        setToast(UI_STRINGS[currentLang].orderSaved);
-                    } catch (e) {
-                        console.error("Failed to save order", e);
-                        setToast(UI_STRINGS[currentLang].orderFail, 'error');
-                    }
-                }
-            }
-            
+
             function initializeConfirmationGenerator() {
                 const card = $('#confirmation-generator');
                 const ciInput = card.querySelector('.ci-date');
@@ -838,8 +792,8 @@
 
                 function refreshSlipBusinesses() {
                     const prev = bizSelect.value || (savedSlip && savedSlip.biz) || '';
-                    bizSelect.innerHTML = allBusinesses.map(b => `<option value="${b.id}"></option>`).join('');
-                    allBusinesses.forEach(b => { bizSelect.querySelector(`option[value="${b.id}"]`).textContent = bizName(b); });
+                    bizSelect.innerHTML = allBusinesses.map(b => `<option value="${safeText(b.id)}"></option>`).join('');
+                    allBusinesses.forEach(b => { bizSelect.querySelector(`option[value="${CSS.escape(b.id)}"]`).textContent = bizName(b); });
                     if (allBusinesses.some(b => b.id === prev)) {
                         bizSelect.value = prev;
                     } else {
@@ -975,7 +929,7 @@
                     const matchesSearch = title.toLowerCase().includes(searchTerm) || (content && content.toLowerCase().includes(searchTerm));
 
                     // แสดงข้อความของธุรกิจที่เลือก รวมถึงข้อความกลาง (prop 'all') ที่ใช้ได้กับทุกธุรกิจ
-                    const matchesBusiness = currentBusiness === 'all' || p.prop === currentBusiness || p.prop === 'all';
+                    const matchesBusiness = currentBusiness === 'all' || p.prop === currentBusiness || !getBusiness(p.prop);
 
                     return matchesSearch && matchesBusiness;
                 });
@@ -990,47 +944,47 @@
                         return bVal.localeCompare(aVal, lang, { sensitivity: 'base' });
                     });
                 } else {
-                    displayPresets.sort((a, b) => a.order - b.order);
+                    displayPresets = ordered(displayPresets);
                 }
 
                 $tableBody.innerHTML = displayPresets.map(p => {
                     const badge = bizBadge(p.prop);
 
                     return `
-                    <tr data-id="${p.id}" draggable="true" class="cursor-move">
+                    <tr data-id="${safeText(p.id)}" draggable="${canReorder()}" class="${canReorder() ? "cursor-move" : ""}">
                         <td class="py-3 px-2 font-medium">
                             <div class="flex justify-between items-center title-wrapper">
                                 <div class="flex items-center gap-3 flex-grow">
-                                    <button data-id="${p.id}" data-action="copy" class="btn-primary rounded-full w-8 h-8 flex items-center justify-center text-sm" title="${UI_STRINGS[currentLang].copyBtn}"><i class="far fa-copy"></i></button>
+                                    <button data-id="${safeText(p.id)}" data-action="copy" class="btn-primary rounded-full w-8 h-8 flex items-center justify-center text-sm" title="${UI_STRINGS[currentLang].copyBtn}"><i class="far fa-copy"></i></button>
                                     <div class="expand-trigger cursor-pointer">
-                                        <span>${p[`title${lang.toUpperCase()}`] || p.titleTH}</span>
-                                        <span class="text-xs font-semibold rounded-full px-2 py-1 ml-2 md:hidden" style="background:${badge.bg};color:${badge.text}">${badge.label}</span>
+                                        <span>${safeText(p[`title${lang.toUpperCase()}`] || p.titleTH)}</span>
+                                        <span class="text-xs font-semibold rounded-full px-2 py-1 ml-2 md:hidden" style="background:${badge.bg};color:${badge.text}">${safeText(badge.label)}</span>
                                     </div>
                                 </div>
                                 <i class="fas fa-chevron-down text-xs text-muted ml-2 expand-icon lg:hidden expand-trigger cursor-pointer"></i>
                             </div>
                             <div class="expandable-content lg:hidden">
-                                <pre class="w-full text-xs p-2 mt-2 rounded bg-page whitespace-pre-wrap">${applyTone(p[`content${lang.toUpperCase()}`] || p.contentTH)}</pre>
+                                <pre class="w-full text-xs p-2 mt-2 rounded bg-page whitespace-pre-wrap">${safeText(applyTone(p[`content${lang.toUpperCase()}`] || p.contentTH))}</pre>
                             </div>
                         </td>
                         <td class="py-3 px-2 hidden md:table-cell">
                              <span class="text-xs font-semibold rounded-full px-2 py-1" style="background:${badge.bg};color:${badge.text}">
                                  <span class="w-2 h-2 rounded-full inline-block mr-1" style="background:${badge.dot}"></span>
-                                 ${badge.label}
+                                 ${safeText(badge.label)}
                              </span>
                         </td>
-                        <td class="py-3 px-2 text-sm text-muted hidden lg:table-cell truncate max-w-xs">${applyTone(p[`content${lang.toUpperCase()}`] || p.contentTH)}</td>
+                        <td class="py-3 px-2 text-sm text-muted hidden lg:table-cell truncate max-w-xs">${safeText(applyTone(p[`content${lang.toUpperCase()}`] || p.contentTH))}</td>
                         <td class="py-3 px-2">
                             <div class="flex items-center justify-end gap-3">
-                                <button data-id="${p.id}" data-action="edit" class="text-sm text-accent hover:text-accent-2" title="${UI_STRINGS[currentLang].editBtn}"><i class="fas fa-edit"></i></button>
-                                <button data-id="${p.id}" data-action="delete" class="text-sm text-red-500 hover:text-red-700" title="${UI_STRINGS[currentLang].deleteBtn}"><i class="fas fa-trash"></i></button>
+                                <button data-id="${safeText(p.id)}" data-action="edit" class="text-sm text-accent hover:text-accent-2" title="${UI_STRINGS[currentLang].editBtn}"><i class="fas fa-edit"></i></button>
+                                <button data-id="${safeText(p.id)}" data-action="delete" class="text-sm text-red-500 hover:text-red-700" title="${UI_STRINGS[currentLang].deleteBtn}"><i class="fas fa-trash"></i></button>
                             </div>
                         </td>
                         <td class="py-3 px-2 text-center text-muted">
                             <span class="cursor-grab hidden md:inline-block" title="ลากเพื่อจัดลำดับ"><i class="fas fa-grip-vertical"></i></span>
                             <span class="inline-flex flex-col md:hidden">
-                                <button data-id="${p.id}" data-action="move-up" aria-label="เลื่อนขึ้น" class="px-2 py-1 text-muted hover:text-main"><i class="fas fa-chevron-up text-xs"></i></button>
-                                <button data-id="${p.id}" data-action="move-down" aria-label="เลื่อนลง" class="px-2 py-1 text-muted hover:text-main"><i class="fas fa-chevron-down text-xs"></i></button>
+                                <button data-id="${safeText(p.id)}" data-action="move-up" ${canReorder() ? "" : "disabled"} aria-label="เลื่อนขึ้น" class="px-2 py-1 text-muted hover:text-main"><i class="fas fa-chevron-up text-xs"></i></button>
+                                <button data-id="${safeText(p.id)}" data-action="move-down" ${canReorder() ? "" : "disabled"} aria-label="เลื่อนลง" class="px-2 py-1 text-muted hover:text-main"><i class="fas fa-chevron-down text-xs"></i></button>
                             </span>
                         </td>
                     </tr>
@@ -1066,7 +1020,7 @@
                 $businessChips.innerHTML = chips.map(c => `
                     <button class="chip" data-business="${c.id}" aria-pressed="${c.id === currentBusiness}">
                         ${c.dot ? `<span class="chip-dot" style="background:${c.dot}"></span>` : `<i class="fas fa-layer-group text-xs"></i>`}
-                        <span>${c.label}</span>
+                        <span>${safeText(c.label)}</span>
                     </button>`).join('');
             }
             function setBusiness(id) {
@@ -1152,15 +1106,15 @@
                 // เติมรายชื่อธุรกิจจากฐานข้อมูล; ข้อความใหม่ตั้งค่าเริ่มต้นเป็นธุรกิจที่กำลังดูอยู่
                 const propSelect = $('#preset-prop');
                 propSelect.innerHTML = `<option value="all">${UI_STRINGS[currentLang].all}</option>`
-                    + allBusinesses.map(b => `<option value="${b.id}"></option>`).join('');
-                allBusinesses.forEach(b => { propSelect.querySelector(`option[value="${b.id}"]`).textContent = bizName(b); });
+                    + allBusinesses.map(b => `<option value="${safeText(b.id)}"></option>`).join('');
+                allBusinesses.forEach(b => { propSelect.querySelector(`option[value="${CSS.escape(b.id)}"]`).textContent = bizName(b); });
                 propSelect.value = isEditing ? preset.prop : currentBusiness;
                 if (!propSelect.value) propSelect.value = 'all';
 
                 $('#preset-content-th').value = isEditing ? preset.contentTH : '';
                 $('#preset-content-en').value = isEditing ? preset.contentEN || '' : '';
 
-                editingPresetId = isEditing ? preset.id : null;
+                originalPreset = preset;
 
                 const titleInput = $('#preset-title-th');
                 titleInput.classList.remove('invalid');
@@ -1176,7 +1130,7 @@
                 $presetModal.classList.remove('flex', 'opacity-100');
                 $presetModal.classList.add('hidden');
                 $presetModal.querySelector('div').classList.add('scale-95');
-                editingPresetId = null;
+                originalPreset = null;
             }
             
             function showConfirmModal(message, callback) {
@@ -1207,12 +1161,12 @@
                     <li class="flex items-center justify-between gap-2 p-2 rounded-lg border border-line">
                         <span class="flex items-center gap-2 min-w-0">
                             <span class="chip-dot flex-shrink-0" style="background:${c.dot}"></span>
-                            <span class="truncate">${bizName(b)}</span>
+                            <span class="truncate">${safeText(bizName(b))}</span>
                             <span class="text-xs text-muted flex-shrink-0">(${count})</span>
                         </span>
                         <span class="flex items-center gap-3 flex-shrink-0">
-                            <button data-biz-id="${b.id}" data-biz-action="edit" class="text-sm text-accent hover:text-accent-2" title="${UI_STRINGS[currentLang].editBtn}"><i class="fas fa-edit"></i></button>
-                            <button data-biz-id="${b.id}" data-biz-action="delete" class="text-sm text-red-500 hover:text-red-700" title="${UI_STRINGS[currentLang].deleteBtn}"><i class="fas fa-trash"></i></button>
+                            <button data-biz-id="${safeText(b.id)}" data-biz-action="edit" class="text-sm text-accent hover:text-accent-2" title="${UI_STRINGS[currentLang].editBtn}"><i class="fas fa-edit"></i></button>
+                            <button data-biz-id="${safeText(b.id)}" data-biz-action="delete" class="text-sm text-red-500 hover:text-red-700" title="${UI_STRINGS[currentLang].deleteBtn}"><i class="fas fa-trash"></i></button>
                         </span>
                     </li>`;
                 }).join('');
@@ -1264,6 +1218,7 @@
 
             function resetBusinessForm() {
                 editingBusinessId = null;
+                originalBusiness = null;
                 selectedBusinessColor = 'blue';
                 $('#business-name-th').value = '';
                 $('#business-name-en').value = '';
@@ -1312,6 +1267,7 @@
 
                 if (btn.dataset.bizAction === 'edit') {
                     editingBusinessId = biz.id;
+                    originalBusiness = rawBusinesses.find(record => record.id === biz.id) || biz;
                     selectedBusinessColor = biz.color || 'blue';
                     $('#business-name-th').value = biz.nameTH;
                     $('#business-name-en').value = biz.nameEN || '';
@@ -1327,22 +1283,16 @@
                     renderBusinessColorSwatches();
                     $('#business-name-th').focus();
                 } else if (btn.dataset.bizAction === 'delete') {
+                    const original = rawBusinesses.find(record => record.id === biz.id) || biz;
                     const count = allPresets.filter(p => p.prop === biz.id).length;
                     showConfirmModal(UI_STRINGS[currentLang].deleteBusinessConfirm(bizName(biz), count), async () => {
                         try {
-                            await deleteBusinessAndReassign(biz.id);
-                            allBusinesses = allBusinesses.filter(b => b.id !== biz.id);
-                            if (currentBusiness === biz.id) currentBusiness = 'all';
+                            await trackWrite(() => teamData.removeBusiness(original));
                             if (editingBusinessId === biz.id) resetBusinessForm();
-                            localStorage.setItem('appBusiness', currentBusiness);
-                            renderBusinessList();
-                            renderBusinessChips();
-                            renderTable();
-                            document.dispatchEvent(new Event('businessesChanged'));
                             setToast(UI_STRINGS[currentLang].businessDeleted);
                         } catch (err) {
                             console.error("Error deleting business:", err);
-                            setToast(UI_STRINGS[currentLang].businessDeleteFail, 'error');
+                            setToast(editError(err, UI_STRINGS[currentLang].businessDeleteFail), 'error');
                         }
                     });
                 }
@@ -1365,10 +1315,9 @@
 
                 saveBtn.disabled = true;
                 try {
-                    const existing = editingBusinessId ? getBusiness(editingBusinessId) : null;
+                    const existing = originalBusiness;
                     const biz = {
-                        id: existing ? existing.id : `biz-${Date.now()}`,
-                        order: existing ? existing.order : allBusinesses.length,
+                        ...(existing ? {} : { order: appendOrder(allBusinesses) }),
                         nameTH: nameTH,
                         nameEN: $('#business-name-en').value.trim(),
                         color: selectedBusinessColor,
@@ -1377,21 +1326,12 @@
                         slipTemplateTH: $('#business-template-th').value.trim(),
                         slipTemplateEN: $('#business-template-en').value.trim()
                     };
-                    await saveBusinessToFirebase(biz);
-                    if (existing) {
-                        Object.assign(existing, biz);
-                    } else {
-                        allBusinesses.push(biz);
-                    }
+                    await trackWrite(() => teamData.save('businesses', biz, existing));
                     resetBusinessForm();
-                    renderBusinessList();
-                    renderBusinessChips();
-                    renderTable();
-                    document.dispatchEvent(new Event('businessesChanged'));
                     setToast(UI_STRINGS[currentLang].businessSaved);
                 } catch (err) {
                     console.error("Error saving business:", err);
-                    setToast(UI_STRINGS[currentLang].saveFail, 'error');
+                    setToast(editError(err, UI_STRINGS[currentLang].saveFail), 'error');
                 } finally {
                     saveBtn.disabled = false;
                 }
@@ -1407,7 +1347,9 @@
                 });
             }
             function handleDragStart(e) {
+                if (!canReorder()) { e.preventDefault(); return; }
                 draggedItem = this;
+                draggedOrder = allPresets;
                 e.dataTransfer.effectAllowed = 'move';
                 e.dataTransfer.setData('text/html', this.innerHTML);
                 setTimeout(() => { this.classList.add('dragging'); }, 0);
@@ -1421,7 +1363,7 @@
             }
             function handleDrop(e) {
                 e.stopPropagation(); 
-                if (draggedItem !== this && this.draggable) {
+                if (draggedItem && draggedItem !== this && this.draggable && draggedItem.parentNode === this.parentNode) {
                     const parent = draggedItem.parentNode;
                     const items = Array.from(parent.children);
                     const fromIndex = items.indexOf(draggedItem);
@@ -1437,7 +1379,10 @@
             }
             function handleDragEnd(e) {
                 $$('#presets-table-body tr').forEach(row => row.classList.remove('dragging', 'drag-over'));
-                updateOrderInFirebase();
+                draggedItem = null;
+                const before = draggedOrder;
+                draggedOrder = null;
+                if (before) updateOrderInFirebase(before);
             }
 
             function applyTone(text) {
@@ -1454,6 +1399,7 @@
             // =================================================================
             function setLang(lang) {
                 currentLang = lang;
+                updateTeamLabels();
                 $langTh.setAttribute('aria-pressed', lang === 'th');
                 $langEn.setAttribute('aria-pressed', lang === 'en');
                 localStorage.setItem('appLang', lang);
@@ -1565,31 +1511,14 @@
                 };
 
                 try {
-                    if (editingPresetId) { // Editing
-                        await updatePresetInFirebase(editingPresetId, data);
-                        const index = allPresets.findIndex(p => p.id === editingPresetId);
-                        if(index !== -1) {
-                            allPresets[index] = { ...allPresets[index], ...data };
-                        }
-                        setToast(UI_STRINGS[currentLang].editSuccess);
-                    } else { // Creating
-                        const newId = `custom-${Date.now()}`;
-                        const newPreset = {
-                            ...data,
-                            id: newId,
-                            order: allPresets.length,
-                        };
-                        await addPresetToFirebase(newPreset);
-                        allPresets.push(newPreset);
-                        setToast(UI_STRINGS[currentLang].createSuccess);
-                    }
-
-                    allPresets.sort((a, b) => a.order - b.order);
-                    renderTable();
+                    const original = originalPreset;
+                    if (!original) data.order = appendOrder(allPresets);
+                    await trackWrite(() => teamData.save('presets', data, original));
+                    setToast(original ? UI_STRINGS[currentLang].editSuccess : UI_STRINGS[currentLang].createSuccess);
                     hidePresetModal();
                 } catch (error) {
                     console.error("Error saving preset:", error);
-                    setToast(UI_STRINGS[currentLang].saveFail, 'error');
+                    setToast(editError(error, UI_STRINGS[currentLang].saveFail), 'error');
                 } finally {
                     saveBtn.disabled = false;
                     saveBtn.textContent = UI_STRINGS[currentLang].editModalSave;
@@ -1652,17 +1581,16 @@
                         const presetName = preset[`title${currentLang.toUpperCase()}`] || preset.titleTH;
                         showConfirmModal(UI_STRINGS[currentLang].deleteConfirm(presetName), async () => {
                             try {
-                                await deletePresetFromFirebase(id);
-                                allPresets = allPresets.filter(p => p.id !== id);
-                                renderTable();
+                                await trackWrite(() => teamData.removePreset(preset));
                                 setToast(UI_STRINGS[currentLang].deleteSuccess);
                             } catch (err) {
                                 console.error("Error deleting preset:", err);
-                                setToast(UI_STRINGS[currentLang].deleteFail, 'error');
+                                setToast(editError(err, UI_STRINGS[currentLang].deleteFail), 'error');
                             }
                         });
                     }
                     else if (action === 'move-up' || action === 'move-down') {
+                        if (!canReorder()) return;
                         const row = button.closest('tr');
                         const sibling = action === 'move-up' ? row.previousElementSibling : row.nextElementSibling;
                         if (sibling && sibling.draggable) {
@@ -1707,31 +1635,260 @@
             const $errorBanner = $('#error-banner');
             const $errorRetryBtn = $('#error-retry-btn');
 
+            const $syncStatus = $('#sync-status');
+            const $backupDialog = $('#backup-dialog');
+            const $backupFile = $('#backup-file');
+            const $backupStatus = $('#backup-status');
+            const $backupPreview = $('#backup-preview');
+            const $applyBackup = $('#apply-backup');
+            const $signIn = $('#team-sign-in');
+            const $signOut = $('#team-sign-out');
+            const $teamRole = $('#team-role');
+
+            async function startTeamAuth(app, firestore) {
+                try {
+                    const authSdk = await import('https://www.gstatic.com/firebasejs/9.15.0/firebase-auth.js');
+                    const auth = authSdk.getAuth(app);
+                    let change = 0;
+                    $signIn.addEventListener('click', async () => {
+                        $signIn.disabled = true;
+                        try {
+                            await authSdk.signInWithPopup(auth, new authSdk.GoogleAuthProvider());
+                        } catch {
+                            $teamRole.textContent = teamText('เข้าสู่ระบบไม่สำเร็จ ลองอีกครั้ง', 'Sign-in failed. Try again.');
+                        } finally {
+                            $signIn.disabled = false;
+                        }
+                    });
+                    $signOut.addEventListener('click', async () => {
+                        try { await authSdk.signOut(auth); }
+                        catch { $teamRole.textContent = teamText('ออกจากระบบไม่สำเร็จ', 'Sign-out failed.'); }
+                    });
+                    authSdk.onAuthStateChanged(auth, async user => {
+                        const generation = ++change;
+                        const previous = teamSession.user;
+                        teamSession = { user, role: '' };
+                        if (previous && previous.uid !== user?.uid) {
+                            syncGeneration++;
+                            stopTeamData?.();
+                            snapshots = {};
+                            allPresets = [];
+                            allBusinesses = [];
+                            rawBusinesses = [];
+                            hasRenderedData = false;
+                            hidePresetModal();
+                            hideBusinessModal();
+                            if ($backupDialog.open) $backupDialog.close();
+                            renderTeamData(true);
+                        }
+                        $signIn.disabled = false;
+                        $signIn.classList.toggle('hidden', Boolean(user));
+                        $signOut.classList.toggle('hidden', !user);
+                        $signOut.hidden = !user;
+                        updateTeamRole();
+                        if (user) {
+                            try {
+                                const email = user.email?.toLowerCase();
+                                if (email) {
+                                    const access = await firestore.getDocFromServer(firestore.doc(db, 'teamAccess', email));
+                                    if (generation === change) teamSession.role = access.data()?.role || '';
+                                }
+                            } catch (error) {
+                                console.error('Team role unavailable', error);
+                            }
+                        }
+                        if (generation !== change) return;
+                        updateTeamRole();
+                        if (user || previous) await loadAndRender();
+                    });
+                } catch (error) {
+                    console.error('Google sign-in unavailable', error);
+                    $teamRole.textContent = teamText('โหลดระบบเข้าสู่ระบบไม่สำเร็จ', 'Sign-in is unavailable.');
+                }
+            }
+
+            function updateTeamRole() {
+                const roleLabels = {
+                    viewer: teamText('ดูได้', 'Viewer'),
+                    editor: teamText('แก้ไขได้', 'Editor'),
+                    admin: teamText('ผู้ดูแล', 'Admin')
+                };
+                $teamRole.textContent = teamSession.user
+                    ? (roleLabels[teamSession.role] || teamText('ยังไม่พบสิทธิ์ทีม', 'No team role'))
+                    : '';
+                updateSyncStatus();
+            }
+
+            function syncIsCurrent() {
+                return navigator.onLine && snapshots.presets && snapshots.businesses &&
+                    !snapshots.presets.fromCache && !snapshots.businesses.fromCache &&
+                    !snapshots.presets.pending && !snapshots.businesses.pending;
+            }
+
+            function updateSyncStatus() {
+                const pending = snapshots.presets?.pending || snapshots.businesses?.pending;
+                const offline = !navigator.onLine || snapshots.presets?.fromCache || snapshots.businesses?.fromCache;
+                const current = syncIsCurrent();
+                $syncStatus.textContent = syncFailed
+                    ? teamText('เชื่อมต่อไม่สำเร็จ', 'Disconnected')
+                    : offline
+                    ? teamText('ออฟไลน์ · ใช้ข้อมูลที่โหลดไว้', 'Offline · showing loaded data')
+                    : writeCount || pending
+                        ? teamText('กำลังบันทึก…', 'Saving…')
+                        : current
+                            ? teamText('ซิงก์แล้ว', 'Synced')
+                            : teamText('กำลังเชื่อมต่อ…', 'Connecting…');
+                $('#export-backup').disabled = !current || writeCount > 0;
+                $('#preview-backup').disabled = !current || writeCount > 0;
+                const canImport = teamSession.role === 'admin';
+                $applyBackup.hidden = !canImport;
+                $applyBackup.disabled = !canImport || !current || writeCount > 0
+                    || !previewedBackup || !previewedBackup.rows.some(row => row.classification === 'add');
+            }
+
+            function updateTeamLabels() {
+                $('#open-backup').textContent = teamText('สำรองข้อมูล', 'Backup');
+                $('#backup-heading').textContent = teamText('สำรองเทมเพลตและธุรกิจ', 'Back up templates and businesses');
+                $('#close-backup').textContent = teamText('ปิด', 'Close');
+                $('#export-backup').textContent = teamText('ดาวน์โหลด JSON', 'Download JSON');
+                $('#preview-backup').textContent = teamText('ตรวจไฟล์ก่อนนำเข้า', 'Preview import');
+                $applyBackup.textContent = teamText('เพิ่มรายการใหม่', 'Add new items');
+                $signIn.textContent = teamText('เข้าสู่ระบบ Google', 'Sign in with Google');
+                $signOut.textContent = teamText('ออกจากระบบ', 'Sign out');
+                updateTeamRole();
+            }
+
+            function renderTeamData(refreshBusinesses) {
+                if (currentBusiness !== 'all' && !getBusiness(currentBusiness)) currentBusiness = 'all';
+                if (refreshBusinesses) {
+                    renderBusinessChips();
+                    renderBusinessList();
+                    document.dispatchEvent(new Event('businessesChanged'));
+                }
+                renderTable();
+            }
+
             async function loadAndRender() {
+                const generation = ++syncGeneration;
+                stopTeamData?.();
+                snapshots = {};
+                syncFailed = false;
                 $errorBanner.classList.add('hidden');
-                renderSkeleton();
-                const connected = await connectFirebase();
-                const [presets, businesses] = connected
-                    ? await Promise.all([loadPresetsFromFirebase(), loadBusinessesFromFirebase()])
-                    : [null, null];
-                if (presets === null || businesses === null) {
-                    $tableBody.innerHTML = '';
+                updateSyncStatus();
+                if (!hasRenderedData) renderSkeleton();
+
+                function showError(error) {
+                    if (generation !== syncGeneration) return;
+                    console.error('Firestore sync failed', error);
+                    syncGeneration++;
+                    stopTeamData?.();
+                    snapshots = {};
+                    syncFailed = true;
+                    updateSyncStatus();
+                    if (!hasRenderedData) $tableBody.replaceChildren();
                     $('#error-banner-title').textContent = UI_STRINGS[currentLang].loadErrorTitle;
                     $('#error-banner-desc').textContent = UI_STRINGS[currentLang].loadErrorDesc;
                     $errorRetryBtn.querySelector('span').textContent = UI_STRINGS[currentLang].retry;
                     $errorBanner.classList.remove('hidden');
+                }
+
+                if (!await connectFirebase()) { showError(); return; }
+                if (generation !== syncGeneration) return;
+                stopTeamData = teamData.watch((name, snapshot) => {
+                    if (generation !== syncGeneration) return;
+                    const wasCurrent = Boolean(syncIsCurrent());
+                    const firstForCollection = !snapshots[name];
+                    snapshots[name] = snapshot;
+                    updateSyncStatus();
+                    if (!syncIsCurrent()) return;
+                    if (snapshot.changed || firstForCollection || !hasRenderedData || !wasCurrent) {
+                        allPresets = snapshots.presets.records;
+                        rawBusinesses = snapshots.businesses.records;
+                        allBusinesses = rawBusinesses.map(withBusinessDefaults);
+                        const refreshBusinesses = name === 'businesses' || !wasCurrent;
+                        hasRenderedData = true;
+                        if (refreshBusinesses || !draggedItem) renderTeamData(refreshBusinesses);
+                    }
+                }, showError);
+            }
+
+            window.addEventListener('offline', updateSyncStatus);
+            window.addEventListener('online', updateSyncStatus);
+            $('#open-backup').addEventListener('click', () => {
+                previewedBackup = null;
+                updateSyncStatus();
+                $backupStatus.textContent = '';
+                $backupPreview.replaceChildren();
+                $backupDialog.showModal();
+            });
+            $('#close-backup').addEventListener('click', () => $backupDialog.close());
+            $('#export-backup').addEventListener('click', () => {
+                if (!syncIsCurrent() || writeCount) return;
+                const data = makeBackup(allPresets, allBusinesses);
+                const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'preset-chat-' + data.exportedAt.slice(0, 10) + '.json';
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            });
+            $('#preview-backup').addEventListener('click', () => $backupFile.click());
+            function showImportPreview(incoming) {
+                const labels = {
+                    add: teamText('ใหม่', 'New'),
+                    same: teamText('มีอยู่แล้ว', 'Existing'),
+                    conflict: teamText('ข้อมูลต่างกัน', 'Conflict'),
+                    missingBusiness: teamText('ไม่พบธุรกิจ', 'Missing business')
+                };
+                const rows = planImport(incoming, { presets: allPresets, businesses: allBusinesses });
+                previewedBackup = { incoming, rows };
+                $backupPreview.replaceChildren();
+                for (const { classification, record } of rows) {
+                    const item = document.createElement('li');
+                    item.className = 'py-1';
+                    item.textContent = labels[classification] + ' · ' + (record.titleTH || record.nameTH);
+                    $backupPreview.append(item);
+                }
+                $backupStatus.textContent = teamText('เพิ่มได้เฉพาะรายการใหม่ ข้อมูลเดิมจะถูกเก็บไว้',
+                    'Only new items can be added. Existing items are kept.');
+                updateSyncStatus();
+            }
+            $backupFile.addEventListener('change', async () => {
+                const file = $backupFile.files[0];
+                $backupFile.value = '';
+                if (!file) return;
+                previewedBackup = null;
+                $backupPreview.replaceChildren();
+                updateSyncStatus();
+                try {
+                    if (file.size > 5 * 1024 * 1024) throw new TypeError();
+                    showImportPreview(parseBackup(await file.text()));
+                } catch {
+                    $backupStatus.textContent = teamText('อ่านไฟล์ไม่ได้ กรุณาเลือก JSON สำรองของ Preset-Chat ที่ถูกต้อง',
+                        'Choose a valid Preset-Chat JSON backup.');
+                }
+            });
+            $applyBackup.addEventListener('click', async () => {
+                if ($applyBackup.disabled) return;
+                const { incoming, rows } = previewedBackup;
+                if (rows.filter(row => row.classification === 'add').length > 250) {
+                    $backupStatus.textContent = teamText('แบ่งไฟล์ให้มีรายการใหม่ไม่เกิน 250 รายการต่อครั้ง',
+                        'Split the file into batches of at most 250 new items.');
                     return;
                 }
-                allPresets = presets;
-                allPresets.sort((a, b) => a.order - b.order);
-                allBusinesses = businesses;
-                allBusinesses.sort((a, b) => a.order - b.order);
-                // ถ้าธุรกิจที่เคยเลือกไว้ถูกลบไปแล้ว ให้กลับไปที่ "ทั้งหมด"
-                if (currentBusiness !== 'all' && !getBusiness(currentBusiness)) currentBusiness = 'all';
-                renderBusinessChips();
-                renderTable();
-                document.dispatchEvent(new Event('businessesChanged'));
-            }
+                try {
+                    const result = await trackWrite(() => teamData.importNew(rows,
+                        { presets: allPresets, businesses: allBusinesses }, teamSession.user.uid));
+                    showImportPreview(incoming);
+                    $backupStatus.textContent = teamText('เพิ่มแล้ว ' + result.added + ' รายการ',
+                        'Added ' + result.added + ' items.');
+                } catch (error) {
+                    console.error('Import failed', error);
+                    $backupStatus.textContent = teamText('นำเข้าไม่สำเร็จ ตรวจสิทธิ์และลองอีกครั้ง',
+                        'Import failed. Check access and retry.');
+                }
+            });
+
             $errorRetryBtn.addEventListener('click', loadAndRender);
 
             async function initialize() {
