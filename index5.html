@@ -106,6 +106,7 @@
       <div class="controls">
         <button class="theme-toggle" id="theme-toggle" aria-label="สลับธีม">☀️</button>
         <button class="reset-btn" id="reset-btn" title="รีเซ็ตข้อความทั้งหมดกลับเป็นค่าเริ่มต้น">รีเซ็ต</button>
+        <button class="theme-toggle" id="export-device" type="button">สำรองข้อความเครื่องนี้</button>
         <div class="seg" role="group" aria-label="ภาษา" id="lang-seg">
           <button id="lang-th" aria-pressed="true">TH</button>
           <button id="lang-en" aria-pressed="false">EN</button>
@@ -221,9 +222,50 @@
         const savedPresets = localStorage.getItem('userPresets');
         if (savedPresets) { return JSON.parse(savedPresets); }
       } catch (e) { console.error("Failed to parse presets from localStorage", e); }
-      return DEFAULT_PRESETS_DATA;
+      return Object.fromEntries(Object.entries(DEFAULT_PRESETS_DATA).map(([id, message]) => [id, { ...message }]));
     }
     function savePresets(presets) { localStorage.setItem('userPresets', JSON.stringify(presets)); }
+
+    $('#export-device').addEventListener('click', async () => {
+      try {
+        const stored = JSON.parse(localStorage.getItem('userPresets'));
+        const changed = PRESET_STRUCTURE.flatMap((entry, order) => {
+          const saved = stored?.[entry.tplId];
+          const initial = DEFAULT_PRESETS_DATA[entry.tplId];
+          if (!saved || !initial || (saved.th === initial.th && saved.en === initial.en)) return [];
+          return [{
+            id: entry.id, order, prop: entry.prop || 'all',
+            titleTH: entry.titleTH, titleEN: entry.titleEN,
+            contentTH: saved.th ?? initial.th, contentEN: saved.en ?? initial.en
+          }];
+        });
+        if (!changed.length) {
+          setToast(state.lang === 'th' ? 'ไม่พบข้อความที่แก้ไว้ในเครื่องนี้' : 'No locally edited messages found.');
+          return;
+        }
+        const presets = await Promise.all(changed.map(async entry => {
+          const input = new TextEncoder().encode(JSON.stringify([entry.id, entry.contentTH, entry.contentEN]));
+          const digest = await crypto.subtle.digest('SHA-256', input);
+          const suffix = Array.from(new Uint8Array(digest).slice(0, 12), byte =>
+            byte.toString(16).padStart(2, '0')).join('');
+          return {
+            ...entry,
+            id: 'device-' + entry.id + '-' + suffix,
+            titleTH: entry.titleTH + ' (จากเครื่องเดิม)',
+            titleEN: entry.titleEN ? entry.titleEN + ' (device copy)' : ''
+          };
+        }));
+        const backup = { format: 'preset-chat', version: 1, exportedAt: new Date().toISOString(), presets, businesses: [] };
+        const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'preset-chat-device-' + backup.exportedAt.slice(0, 10) + '.json';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch {
+        setToast(state.lang === 'th' ? 'อ่านข้อมูลในเครื่องไม่สำเร็จ' : 'Local messages could not be read.');
+      }
+    });
 
     // ---------- UTILITIES ----------
     const toast = document.createElement('div'); toast.className='toast'; document.body.appendChild(toast);
@@ -420,6 +462,7 @@
     $copyAll.addEventListener('click', () => copyText($draft.value||''));
     $clearAll.addEventListener('click', () => { $draft.value=''; updateCount(); });
     function setLang(next) {
+      $('#export-device').textContent = next === 'th' ? 'สำรองข้อความเครื่องนี้' : 'Back up this device';
       state.lang = next;
       $langTh.setAttribute('aria-pressed', next==='th'); $langEn.setAttribute('aria-pressed', next==='en');
       $toneSeg.style.display = next === 'th' ? 'inline-flex' : 'none';
