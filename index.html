@@ -57,6 +57,7 @@
         [data-theme='dark'] .error-banner { background: rgba(198,40,40,.15); color: #EF9A9A; border-color: rgba(198,40,40,.4); }
         button:disabled { opacity: .55; cursor: not-allowed; }
         button[hidden] { display: none; }
+        body:not([data-line-mobile]) .line-share-mobile { display: none; }
         /* Business selector chips */
         .chip { border: 1px solid var(--line); background: var(--card); color: var(--muted); border-radius: 999px; padding: 6px 14px; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 38px; transition: background .15s, color .15s; }
         .chip:hover { color: var(--text); }
@@ -186,9 +187,14 @@
                 </div>
                 <div class="sm:w-2/5 flex flex-col flex-shrink-0">
                     <div id="first-generated-text" class="generated-text w-full text-xs p-2 rounded-lg bg-page whitespace-pre-wrap min-h-[70px]">...</div>
-                    <button id="copy-generated-btn" class="btn-primary w-full mt-2 py-2 px-3 rounded-lg text-sm">
-                        <i class="fas fa-copy mr-1"></i><span id="generator-copy-btn-text">คัดลอก</span>
-                    </button>
+                    <div class="flex flex-wrap gap-2 mt-2">
+                        <button id="copy-generated-btn" class="btn-primary flex-1 py-2 px-3 rounded-lg text-sm">
+                            <i class="fas fa-copy mr-1"></i><span id="generator-copy-btn-text">คัดลอก</span>
+                        </button>
+                        <button id="share-generated-line" type="button" class="line-share-mobile btn-outline flex-1 py-2 px-3 rounded-lg text-sm">
+                            <span>แชร์ไป LINE</span>
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -261,9 +267,14 @@
                 </div>
                 <div class="sm:w-2/5 flex flex-col flex-shrink-0">
                     <div id="slip-generated-text" class="generated-text w-full text-xs sm:text-sm p-3 rounded-lg bg-page whitespace-pre-wrap min-h-[120px]">...</div>
-                    <button id="copy-slip-btn" class="btn-primary w-full mt-2 py-2 px-3 rounded-lg text-sm">
-                        <i class="fas fa-copy mr-1"></i><span>คัดลอกสลิปยืนยัน</span>
-                    </button>
+                    <div class="flex flex-wrap gap-2 mt-2">
+                        <button id="copy-slip-btn" class="btn-primary flex-1 py-2 px-3 rounded-lg text-sm">
+                            <i class="fas fa-copy mr-1"></i><span>คัดลอกสลิปยืนยัน</span>
+                        </button>
+                        <button id="share-slip-line" type="button" class="line-share-mobile btn-outline flex-1 py-2 px-3 rounded-lg text-sm" hidden>
+                            <span>แชร์ไป LINE</span>
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -427,6 +438,9 @@
     </dialog>
     <script type="module">
         import { appendOrder, connectTeamData, EditConflict, makeBackup, ordered, parseBackup, planImport, safeText } from './team-data.mjs';
+        import { isLineMobile, shareLineText } from './line-share.mjs';
+
+        document.body.toggleAttribute('data-line-mobile', isLineMobile(navigator));
         document.addEventListener('DOMContentLoaded', async () => {
             // =================================================================
             // Firebase Setup
@@ -695,6 +709,9 @@
                         setToast(UI_STRINGS[currentLang].copyEmpty, 'error');
                     }
                 });
+                $('#share-generated-line').addEventListener('click', event => {
+                    shareToLine(generatedTextEl.innerText, event.currentTarget);
+                });
 
                 const savedGen = loadGenState();
                 if (savedGen && savedGen.ci) {
@@ -726,6 +743,7 @@
                 const totalInput = $('#slip-total');
                 const generatedEl = $('#slip-generated-text');
                 const copyBtn = $('#copy-slip-btn');
+                const shareBtn = $('#share-slip-line');
                 const warningEl = $('#slip-warning');
                 const noneHint = $('#slip-none-hint');
 
@@ -808,6 +826,7 @@
                     const biz = selectedBiz();
                     const hasSlip = !!(biz && biz.slipType && BUILTIN_SLIP_TEMPLATES[biz.slipType]);
                     const isTravel = hasSlip && biz.slipType === 'travel';
+                    shareBtn.hidden = !hasSlip || channelSelect.value !== 'LN';
                     // ซ่อนช่องกรอกทั้งหมด (ยกเว้นตัวเลือกธุรกิจ) เมื่อธุรกิจนี้ไม่ใช้สลิป
                     $$('#final-slip-generator .grid > label').forEach(el => {
                         if (el.querySelector('#slip-business')) return;
@@ -888,6 +907,9 @@
                         setToast(UI_STRINGS[currentLang].copyEmpty, 'error');
                     }
                 });
+                shareBtn.addEventListener('click', event => {
+                    if (!shareBtn.hidden) shareToLine(generatedEl.innerText, event.currentTarget, true);
+                });
 
                 // อัปเดตเมื่อสลับภาษา, วันที่จากกล่องด้านบนเปลี่ยน, หรือรายชื่อธุรกิจเปลี่ยน
                 document.addEventListener('langChanged', refreshSlipBusinesses);
@@ -956,6 +978,7 @@
                             <div class="flex justify-between items-center title-wrapper">
                                 <div class="flex items-center gap-3 flex-grow">
                                     <button data-id="${safeText(p.id)}" data-action="copy" class="btn-primary rounded-full w-8 h-8 flex items-center justify-center text-sm" title="${UI_STRINGS[currentLang].copyBtn}"><i class="far fa-copy"></i></button>
+                                    <button data-id="${safeText(p.id)}" data-action="share-line" type="button" class="line-share-mobile btn-outline rounded-full w-9 h-9 shrink-0 flex items-center justify-center" aria-label="${lineShareLabel()}" title="${lineShareLabel()}"><i class="fab fa-line" aria-hidden="true"></i></button>
                                     <div class="expand-trigger cursor-pointer">
                                         <span>${safeText(p[`title${lang.toUpperCase()}`] || p.titleTH)}</span>
                                         <span class="text-xs font-semibold rounded-full px-2 py-1 ml-2 md:hidden" style="background:${badge.bg};color:${badge.text}">${safeText(badge.label)}</span>
@@ -1080,7 +1103,63 @@
                 btn.disabled = true;
                 setTimeout(() => { icon.className = original; btn.disabled = false; }, 1200);
             }
-            function copyText(txt, btn){ if(navigator.clipboard && window.isSecureContext){ navigator.clipboard.writeText(txt).then(() => { setToast(UI_STRINGS[currentLang].copySuccess); flashCopied(btn); }).catch(() => fallback(txt)); } else { fallback(txt); } function fallback(t){ const ta = document.createElement('textarea'); ta.value = t; ta.style.position = 'fixed'; ta.style.top = 0; ta.style.left = 0; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); setToast(UI_STRINGS[currentLang].copySuccess); flashCopied(btn); } catch (err) { console.error('Fallback: Oops, unable to copy', err); setToast(UI_STRINGS[currentLang].copyFail, 'error'); } document.body.removeChild(ta); } }
+            async function copyText(text, button, successMessage) {
+                let copied = false;
+                if (navigator.clipboard && window.isSecureContext) {
+                    try {
+                        await navigator.clipboard.writeText(text);
+                        copied = true;
+                    } catch {}
+                }
+                if (!copied) {
+                    const field = document.createElement('textarea');
+                    field.value = text;
+                    field.readOnly = true;
+                    field.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+                    document.body.append(field);
+                    field.select();
+                    try {
+                        copied = document.execCommand('copy');
+                    } catch {
+                        copied = false;
+                    } finally {
+                        field.remove();
+                    }
+                }
+                if (copied) {
+                    setToast(successMessage || UI_STRINGS[currentLang].copySuccess);
+                    flashCopied(button);
+                } else {
+                    setToast(UI_STRINGS[currentLang].copyFail, 'error');
+                }
+                return copied;
+            }
+
+            function lineShareLabel() {
+                return teamText('แชร์ไป LINE', 'Share to LINE');
+            }
+
+            async function shareToLine(text, button, privateDraft = false) {
+                const nativeShare = navigator.share && (data => {
+                    if (navigator.canShare && !navigator.canShare(data)) throw new TypeError();
+                    return navigator.share(data);
+                });
+                const result = await shareLineText(text, {
+                    privateDraft, nativeShare,
+                    openLine(url) {
+                        const link = document.createElement('a');
+                        link.href = url;
+                        link.target = '_blank';
+                        link.rel = 'noopener noreferrer';
+                        document.body.append(link);
+                        link.click();
+                        link.remove();
+                    },
+                    copy: value => copyText(value, button, teamText('คัดลอกแล้ว เปิดแชท LINE แล้ววางข้อความ',
+                        'Copied. Open the LINE chat and paste.'))
+                });
+                if (result === 'empty') setToast(UI_STRINGS[currentLang].copyEmpty, 'error');
+            }
             function renderSkeleton(rows = 5) {
                 $tableBody.innerHTML = Array.from({ length: rows }).map(() => `
                     <tr>
@@ -1409,6 +1488,8 @@
                 $('#generator-title').textContent = UI_STRINGS[lang].confirmGeneratorTitle;
                 $('#generator-desc').textContent = UI_STRINGS[lang].confirmGeneratorDesc;
                 $('#generator-copy-btn-text').textContent = UI_STRINGS[lang].copyBtn;
+                $('#share-generated-line span').textContent = lineShareLabel();
+                $('#share-slip-line span').textContent = lineShareLabel();
                 $('#generator-checkin-label').textContent = UI_STRINGS[lang].checkinLabel;
                 $('#generator-nights-label').textContent = UI_STRINGS[lang].nightsLabel;
                 $('#generator-checkout-label').textContent = UI_STRINGS[lang].checkoutLabel;
@@ -1572,9 +1653,11 @@
                     const preset = allPresets.find(p => p.id === id);
                     if (!preset) return;
 
-                    if (action === 'copy') {
+                    if (action === 'copy' || action === 'share-line') {
                         const originalText = preset[`content${currentLang.toUpperCase()}`] || preset.contentTH;
-                        copyText(applyTone(originalText), button);
+                        const text = applyTone(originalText);
+                        if (action === 'share-line') shareToLine(text, button);
+                        else copyText(text, button);
                     }
                     else if (action === 'edit') { showPresetModal(preset); }
                     else if (action === 'delete') {
