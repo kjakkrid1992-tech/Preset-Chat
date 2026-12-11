@@ -89,6 +89,7 @@
         .date-dmy input[type="date"]:focus ~ .date-dmy-text { display: none; }
     </style>
 <link rel="stylesheet" href="./reply-workspace.css">
+<link rel="stylesheet" href="./photo-albums.css">
 </head>
 <body class="bg-page text-main" data-theme="light">
     <main class="reply-shell">
@@ -99,6 +100,7 @@
                 <div class="reply-menu-content">
                     <button id="manage-presets-btn" type="button" class="reply-control">จัดการข้อความ</button>
                     <button id="manage-business-btn" type="button" class="reply-control"><span id="manage-business-btn-text">จัดการธุรกิจ</span></button>
+                    <button id="manage-photos" type="button" class="reply-control" hidden>จัดการชุดรูป</button>
                     <button id="open-backup" type="button" class="reply-control">สำรองข้อมูล</button>
                     <button id="team-sign-in" type="button" class="reply-control" disabled>เข้าสู่ระบบ Google</button>
                     <button id="team-sign-out" type="button" class="reply-control" hidden>ออกจากระบบ</button>
@@ -154,6 +156,11 @@
         </div>
 
         <section id="messages-panel" class="reply-page reply-layout" aria-labelledby="tab-messages">
+            <div class="photo-entry">
+                <button id="open-photos" type="button" class="reply-control btn-outline bg-card">
+                    <i class="far fa-images" aria-hidden="true"></i><span>ชุดรูปที่พัก</span>
+                </button>
+            </div>
             <div class="reply-card reply-list-card">
                 <div id="manage-tools" class="reply-manage-tools" hidden>
                     <button id="create-new-btn" type="button" class="reply-control btn-primary">สร้างข้อความใหม่</button>
@@ -434,43 +441,72 @@
         <p id="backup-status" class="text-sm text-muted mb-2" role="status"></p>
         <ul id="backup-preview" class="text-sm max-h-56 overflow-auto divide-y divide-gray-300"></ul>
     </dialog>
+    <dialog id="photo-dialog" class="photo-dialog" aria-labelledby="photo-heading">
+        <header class="photo-header">
+            <div>
+                <h2 id="photo-heading">ชุดรูปที่พัก</h2>
+                <p id="photo-context" class="photo-context"></p>
+            </div>
+            <button id="photo-close" type="button" class="reply-control btn-outline">ปิด</button>
+        </header>
+        <button id="photo-back" type="button" class="reply-control btn-outline my-2" hidden>← กลับไปชุดรูป</button>
+        <label id="photo-business-wrap" class="my-2 block" hidden>
+            <span id="photo-business-label">ธุรกิจ</span>
+            <select id="photo-business" class="reply-field"></select>
+        </label>
+        <p id="photo-status" class="my-2 text-muted" role="status"></p>
+        <div id="photo-list" class="photo-list"></div>
+        <button id="photo-new" type="button" class="reply-control btn-primary" hidden>สร้างชุดรูป</button>
+        <form id="photo-editor" class="photo-form" hidden>
+            <label><span id="photo-name-label">ชื่อชุดรูป</span>
+                <input id="photo-name" class="reply-field" maxlength="120" required>
+            </label>
+            <label><span id="photo-unit-label">ยูนิตหรือห้อง</span>
+                <select id="photo-unit" class="reply-field"></select>
+            </label>
+            <label><span id="photo-files-label">เลือกรูปเพิ่ม</span>
+                <input id="photo-files" type="file" accept="image/*" multiple class="reply-field">
+            </label>
+            <label class="photo-publish"><input id="photo-publish" type="checkbox"><span id="photo-publish-label">เปิดลิงก์ให้ลูกค้าดูรูป</span></label>
+            <button id="photo-save" class="reply-control btn-primary" type="submit">บันทึกชุดรูป</button>
+        </form>
+        <div id="photo-grid" class="photo-grid"></div>
+        <div class="photo-actions">
+            <button id="photo-share" type="button" class="reply-control btn-primary" hidden>แชร์รูปไป LINE</button>
+            <button id="photo-copy-link" type="button" class="reply-control btn-outline" hidden>คัดลอกลิงก์อัลบั้ม</button>
+            <button id="photo-download" type="button" class="reply-control btn-outline" hidden>ดาวน์โหลดรูปที่เลือก</button>
+        </div>
+    </dialog>
     <script type="module">
         import { appendOrder, connectTeamData, EditConflict, makeBackup, ordered, parseBackup, planImport, safeText } from './team-data.mjs';
         import { lineShareMode, shareLineText } from './line-share.mjs?v=android-share';
 
         const lineMode = lineShareMode(navigator);
         import { createReplyDrafts } from './reply-drafts.mjs';
+        import { connectPresetFirebase } from './app-firebase.mjs';
+        import { connectPhotoAlbums } from './photo-albums.mjs';
+        import { wirePhotoAlbumTools } from './photo-album-tools.mjs';
 
         document.body.toggleAttribute('data-line-mobile', lineMode !== 'desktop');
         document.addEventListener('DOMContentLoaded', async () => {
             // =================================================================
             // Firebase Setup
             // =================================================================
-            const firebaseConfig = {
-                apiKey: "AIzaSyBcSna5ui7yXNtUce4LHx-SZEUhtZWXv4M",
-                authDomain: "chat-preset.firebaseapp.com",
-                projectId: "chat-preset",
-                storageBucket: "chat-preset.appspot.com",
-                messagingSenderId: "277796601876",
-                appId: "1:277796601876:web:06af991cb25f3bc9c1a701"
-            };
             // โหลด Firebase SDK แบบ dynamic import: ถ้า CDN ล่มหรือออฟไลน์
             // หน้าเว็บและตัวสร้างข้อความยังใช้งานได้ และแสดงแบนเนอร์ให้กด "ลองใหม่" แทน
             let db = null;
             let teamData;
+            let photoAlbums;
             let teamSession = { user: null, role: '' };
             let previewedBackup;
             async function connectFirebase() {
                 if (db) return true;
                 try {
-                    const [appMod, fsMod] = await Promise.all([
-                        import("https://www.gstatic.com/firebasejs/9.15.0/firebase-app.js"),
-                        import("https://www.gstatic.com/firebasejs/9.15.0/firebase-firestore.js")
-                    ]);
-                    const app = appMod.initializeApp(firebaseConfig);
-                    db = fsMod.getFirestore(app);
-                    teamData = connectTeamData(db, fsMod);
-                    startTeamAuth(app, fsMod);
+                    const connected = await connectPresetFirebase();
+                    db = connected.db;
+                    teamData = connectTeamData(db, connected.firestore);
+                    photoAlbums = connectPhotoAlbums(db, connected.firestore);
+                    startTeamAuth(connected.app, connected.firestore);
                     return true;
                 } catch (e) {
                     console.error("Failed to load Firebase SDK", e);
@@ -1064,6 +1100,8 @@
                 for (const [id, th, en] of labels) $('#' + id).textContent = teamText(th, en);
                 $('#copy-reply span').textContent = UI_STRINGS[currentLang].copyBtn;
                 $('#share-reply span').textContent = lineShareLabel();
+                $('#open-photos span').textContent = teamText('ชุดรูปที่พัก', 'Property photo albums');
+                $('#manage-photos').textContent = teamText('จัดการชุดรูป', 'Manage photo albums');
                 $('#search-input').placeholder = UI_STRINGS[currentLang].searchPlaceholder;
                 $('#search-clear').setAttribute('aria-label', teamText('ล้างคำค้นหา', 'Clear search'));
                 $('#toggle-order').textContent = arrangingPresets ? teamText('จบการจัดลำดับ', 'Finish reordering') : teamText('จัดลำดับ', 'Reorder');
@@ -1825,6 +1863,7 @@
                             hasRenderedData = false;
                             hidePresetModal();
                             hideBusinessModal();
+                            if ($('#photo-dialog').open) $('#photo-dialog').close();
                             if ($backupDialog.open) $backupDialog.close();
                             renderTeamData(true);
                         }
@@ -1863,6 +1902,7 @@
                 $teamRole.textContent = teamSession.user
                     ? (roleLabels[teamSession.role] || teamText('ยังไม่พบสิทธิ์ทีม', 'No team role'))
                     : '';
+                $('#manage-photos').hidden = teamSession.role !== 'admin';
                 updateSyncStatus();
             }
 
@@ -2060,6 +2100,12 @@
                 await loadAndRender();
             }
 
+            wirePhotoAlbumTools({
+                store: () => photoAlbums, businesses: () => allBusinesses, currentBusiness: () => currentBusiness,
+                canManage: () => teamSession.role === 'admin',
+                canRead: () => ['admin', 'editor', 'viewer'].includes(teamSession.role),
+                say: setToast, copy: copyText, t: teamText
+            });
             initialize();
         });
     </script>
