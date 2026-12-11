@@ -95,7 +95,10 @@
         <header class="reply-header">
             <h1>Preset-Chat</h1>
             <details id="management-menu" class="reply-menu">
-                <summary id="management-label" class="reply-control btn-outline bg-card">⋯ จัดการ</summary>
+                <summary id="management-label" class="reply-control btn-outline bg-card">
+                    <svg class="reply-icon" aria-hidden="true"><use href="./reply-icons.svg#ellipsis"/></svg>
+                    <span id="management-label-text">จัดการ</span>
+                </summary>
                 <div class="reply-menu-content">
                     <button id="manage-presets-btn" type="button" class="reply-control">จัดการข้อความ</button>
                     <button id="manage-business-btn" type="button" class="reply-control"><span id="manage-business-btn-text">จัดการธุรกิจ</span></button>
@@ -112,7 +115,10 @@
                             <button id="tone-ka" aria-pressed="false">ค่ะ/นะคะ</button>
                             <button id="tone-krub" aria-pressed="true">ครับ/นะครับ</button>
                         </div>
-                        <button id="theme-toggle" type="button" aria-label="สลับธีมสว่าง/มืด" class="reply-control btn-outline">🌙</button>
+                        <button id="theme-toggle" type="button" aria-label="สลับธีมสว่าง/มืด" class="reply-control btn-outline">
+                            <svg class="reply-icon theme-moon" aria-hidden="true"><use href="./reply-icons.svg#moon"/></svg>
+                            <svg class="reply-icon theme-sun" aria-hidden="true"><use href="./reply-icons.svg#sun"/></svg>
+                        </button>
                     </div>
                 </div>
             </details>
@@ -127,16 +133,28 @@
             <div>
                 <label class="reply-label" id="search-label" for="search-input">ค้นหาข้อความ</label>
                 <div class="reply-search">
+                    <svg class="reply-icon reply-search-icon" aria-hidden="true"><use href="./reply-icons.svg#search"/></svg>
                     <input type="search" id="search-input" placeholder="ค้นหาข้อความ..." class="reply-field" autocomplete="off">
-                    <button id="search-clear" type="button" aria-label="ล้างคำค้นหา" class="reply-control text-muted" hidden><i class="fas fa-circle-xmark" aria-hidden="true"></i></button>
+                    <button id="search-clear" type="button" aria-label="ล้างคำค้นหา" class="reply-control text-muted" hidden>
+                        <svg class="reply-icon" aria-hidden="true"><use href="./reply-icons.svg#x"/></svg>
+                    </button>
                 </div>
             </div>
         </div>
         <div id="sync-status" class="text-sm text-muted" role="status">กำลังเชื่อมต่อ…</div>
         <nav class="reply-tabs" aria-label="งานตอบลูกค้า">
-            <button type="button" id="tab-messages" data-view="messages" aria-controls="messages-panel" aria-pressed="true" class="reply-control reply-tab">ข้อความ</button>
-            <button type="button" id="tab-booking" data-view="booking" aria-controls="booking-panel" aria-pressed="false" class="reply-control reply-tab">ยืนยันการจอง</button>
-            <button type="button" id="tab-slip" data-view="slip" aria-controls="slip-panel" aria-pressed="false" class="reply-control reply-tab">สลิป</button>
+            <button type="button" id="tab-messages" data-view="messages" aria-controls="messages-panel" aria-pressed="true" class="reply-control reply-tab">
+                <svg class="reply-icon" aria-hidden="true"><use href="./reply-icons.svg#message-square-text"/></svg>
+                <span id="tab-messages-text">ข้อความ</span>
+            </button>
+            <button type="button" id="tab-booking" data-view="booking" aria-controls="booking-panel" aria-pressed="false" class="reply-control reply-tab">
+                <svg class="reply-icon" aria-hidden="true"><use href="./reply-icons.svg#calendar-check"/></svg>
+                <span id="tab-booking-text">ยืนยันการจอง</span>
+            </button>
+            <button type="button" id="tab-slip" data-view="slip" aria-controls="slip-panel" aria-pressed="false" class="reply-control reply-tab">
+                <svg class="reply-icon" aria-hidden="true"><use href="./reply-icons.svg#receipt-text"/></svg>
+                <span id="tab-slip-text">สลิป</span>
+            </button>
         </nav>
 
         <!-- Connection Error Banner -->
@@ -173,7 +191,10 @@
                 <ul id="preset-list" class="reply-list" aria-labelledby="tab-messages"></ul>
             </div>
             <div id="reply-preview" class="reply-card reply-preview">
-                <button id="reply-back" type="button" class="reply-control btn-outline reply-back mb-2">← กลับไปรายการ</button>
+                <button id="reply-back" type="button" class="reply-control btn-outline reply-back mb-2">
+                    <svg class="reply-icon" aria-hidden="true"><use href="./reply-icons.svg#arrow-left"/></svg>
+                    <span id="reply-back-text">กลับไปรายการ</span>
+                </button>
                 <p id="reply-empty" class="text-muted">เลือกข้อความจากรายการเพื่อดูตัวอย่าง</p>
                 <div id="reply-message" hidden>
                     <p id="reply-business" class="reply-badge text-accent"></p>
@@ -181,8 +202,14 @@
                     <label id="reply-draft-label" for="reply-draft" class="reply-label">ร่างข้อความ</label>
                     <textarea id="reply-draft" class="reply-draft"></textarea>
                     <div class="reply-actions">
-                        <button id="copy-reply" type="button" class="reply-control btn-primary"><i class="far fa-copy" aria-hidden="true"></i><span>คัดลอก</span></button>
-                        <button id="share-reply" type="button" class="line-share-mobile reply-control btn-outline"><span>แชร์ไป LINE</span></button>
+                        <button id="copy-reply" type="button" class="reply-control btn-primary">
+                            <svg class="reply-icon" aria-hidden="true"><use href="./reply-icons.svg#copy"/></svg>
+                            <span>คัดลอก</span>
+                        </button>
+                        <button id="share-reply" type="button" class="line-share-mobile reply-control btn-outline">
+                            <svg class="reply-icon" aria-hidden="true"><use href="./reply-icons.svg#send"/></svg>
+                            <span>แชร์ไป LINE</span>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -220,9 +247,10 @@
                     <div id="first-generated-text" class="generated-text w-full text-xs p-2 rounded-lg bg-page whitespace-pre-wrap min-h-[70px]">...</div>
                     <div class="reply-actions">
                         <button id="copy-generated-btn" class="btn-primary reply-control">
-                            <i class="fas fa-copy mr-1"></i><span id="generator-copy-btn-text">คัดลอก</span>
+                            <svg class="reply-icon" aria-hidden="true"><use href="./reply-icons.svg#copy"/></svg><span id="generator-copy-btn-text">คัดลอก</span>
                         </button>
                         <button id="share-generated-line" type="button" class="line-share-mobile btn-outline reply-control">
+                            <svg class="reply-icon" aria-hidden="true"><use href="./reply-icons.svg#send"/></svg>
                             <span>แชร์ไป LINE</span>
                         </button>
                     </div>
@@ -299,9 +327,10 @@
                     <div id="slip-generated-text" class="generated-text w-full text-xs sm:text-sm p-3 rounded-lg bg-page whitespace-pre-wrap min-h-[120px]">...</div>
                     <div class="reply-actions">
                         <button id="copy-slip-btn" class="btn-primary reply-control">
-                            <i class="fas fa-copy mr-1"></i><span>คัดลอกสลิปยืนยัน</span>
+                            <svg class="reply-icon" aria-hidden="true"><use href="./reply-icons.svg#copy"/></svg><span>คัดลอกสลิปยืนยัน</span>
                         </button>
                         <button id="share-slip-line" type="button" class="line-share-mobile btn-outline reply-control" hidden>
+                            <svg class="reply-icon" aria-hidden="true"><use href="./reply-icons.svg#send"/></svg>
                             <span>แชร์ไป LINE</span>
                         </button>
                     </div>
@@ -1053,12 +1082,12 @@
 
             function updateReplyLabels() {
                 const labels = [
-                    ['management-label', '⋯ จัดการ', '⋯ Manage'], ['business-picker-label', 'ธุรกิจ', 'Business'],
-                    ['search-label', 'ค้นหาข้อความ', 'Search messages'], ['tab-messages', 'ข้อความ', 'Messages'],
-                    ['tab-booking', 'ยืนยันการจอง', 'Booking'], ['tab-slip', 'สลิป', 'Slip'],
+                    ['management-label-text', 'จัดการ', 'Manage'], ['business-picker-label', 'ธุรกิจ', 'Business'],
+                    ['search-label', 'ค้นหาข้อความ', 'Search messages'], ['tab-messages-text', 'ข้อความ', 'Messages'],
+                    ['tab-booking-text', 'ยืนยันการจอง', 'Booking'], ['tab-slip-text', 'สลิป', 'Slip'],
                     ['manage-presets-btn', 'จัดการข้อความ', 'Manage messages'], ['exit-manage', 'กลับไปตอบลูกค้า', 'Back to replies'],
                     ['create-new-btn', 'สร้างข้อความใหม่', 'New template'], ['sort-label', 'เรียงตาม', 'Sort by'],
-                    ['reply-back', '← กลับไปรายการ', '← Back to messages'], ['reply-empty', 'เลือกข้อความจากรายการเพื่อดูตัวอย่าง', 'Select a message to preview.'],
+                    ['reply-back-text', 'กลับไปรายการ', 'Back to messages'], ['reply-empty', 'เลือกข้อความจากรายการเพื่อดูตัวอย่าง', 'Select a message to preview.'],
                     ['reply-draft-label', 'ร่างข้อความ', 'Message draft']
                 ];
                 for (const [id, th, en] of labels) $('#' + id).textContent = teamText(th, en);
@@ -1174,12 +1203,16 @@
             }
             function flashCopied(btn) {
                 if (!btn) return;
-                const icon = btn.querySelector('i');
+                const icon = btn.querySelector('svg use');
                 if (!icon) return;
-                const original = icon.className;
-                icon.className = 'fas fa-check';
+                icon.setAttribute('href', './reply-icons.svg#check');
+                btn.dataset.copied = '';
                 btn.disabled = true;
-                setTimeout(() => { icon.className = original; btn.disabled = false; }, 1200);
+                setTimeout(() => {
+                    icon.setAttribute('href', './reply-icons.svg#copy');
+                    delete btn.dataset.copied;
+                    btn.disabled = false;
+                }, 1200);
             }
             async function copyText(text, button, successMessage) {
                 let copied = false;
@@ -1764,10 +1797,8 @@
 
             $('#confirm-ok').addEventListener('click', () => { if (confirmCallback) { confirmCallback(); } hideConfirmModal(); });
             $('#confirm-cancel').addEventListener('click', hideConfirmModal);
-            // ไอคอนแสดง "ธีมที่จะสลับไป": โหมดสว่างแสดง 🌙 (กดเพื่อเข้าโหมดมืด) และกลับกัน
             function applyTheme(theme) {
                 $body.setAttribute('data-theme', theme);
-                $themeToggle.textContent = theme === 'dark' ? '☀️' : '🌙';
                 localStorage.setItem('appTheme', theme);
             }
             $themeToggle.addEventListener('click', () => { applyTheme($body.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'); });
