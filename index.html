@@ -438,9 +438,10 @@
     </dialog>
     <script type="module">
         import { appendOrder, connectTeamData, EditConflict, makeBackup, ordered, parseBackup, planImport, safeText } from './team-data.mjs';
-        import { isLineMobile, shareLineText } from './line-share.mjs';
+        import { lineShareMode, shareLineText } from './line-share.mjs?v=android-share';
 
-        document.body.toggleAttribute('data-line-mobile', isLineMobile(navigator));
+        const lineMode = lineShareMode(navigator);
+        document.body.toggleAttribute('data-line-mobile', lineMode !== 'desktop');
         document.addEventListener('DOMContentLoaded', async () => {
             // =================================================================
             // Firebase Setup
@@ -709,8 +710,8 @@
                         setToast(UI_STRINGS[currentLang].copyEmpty, 'error');
                     }
                 });
-                $('#share-generated-line').addEventListener('click', event => {
-                    shareToLine(generatedTextEl.innerText, event.currentTarget);
+                $('#share-generated-line').addEventListener('click', () => {
+                    shareToLine(generatedTextEl.innerText);
                 });
 
                 const savedGen = loadGenState();
@@ -907,8 +908,8 @@
                         setToast(UI_STRINGS[currentLang].copyEmpty, 'error');
                     }
                 });
-                shareBtn.addEventListener('click', event => {
-                    if (!shareBtn.hidden) shareToLine(generatedEl.innerText, event.currentTarget, true);
+                shareBtn.addEventListener('click', () => {
+                    if (!shareBtn.hidden) shareToLine(generatedEl.innerText, true);
                 });
 
                 // อัปเดตเมื่อสลับภาษา, วันที่จากกล่องด้านบนเปลี่ยน, หรือรายชื่อธุรกิจเปลี่ยน
@@ -1139,13 +1140,13 @@
                 return teamText('แชร์ไป LINE', 'Share to LINE');
             }
 
-            async function shareToLine(text, button, privateDraft = false) {
-                const nativeShare = navigator.share && (data => {
+            async function shareToLine(text, privateDraft = false) {
+                const nativeShare = typeof navigator.share === 'function' ? (data => {
                     if (navigator.canShare && !navigator.canShare(data)) throw new TypeError();
                     return navigator.share(data);
-                });
+                }) : undefined;
                 const result = await shareLineText(text, {
-                    privateDraft, nativeShare,
+                    privateDraft, nativeShare, preferShareSheet: lineMode !== 'link',
                     openLine(url) {
                         const link = document.createElement('a');
                         link.href = url;
@@ -1155,10 +1156,12 @@
                         link.click();
                         link.remove();
                     },
-                    copy: value => copyText(value, button, teamText('คัดลอกแล้ว เปิดแชท LINE แล้ววางข้อความ',
+                    copy: value => copyText(value, null, teamText('คัดลอกแล้ว เปิดแชท LINE แล้ววางข้อความ',
                         'Copied. Open the LINE chat and paste.'))
                 });
                 if (result === 'empty') setToast(UI_STRINGS[currentLang].copyEmpty, 'error');
+                if (result === 'busy') setToast(teamText('ปิดเมนูแชร์เดิมแล้วกดอีกครั้ง',
+                    'Close the current share menu and try again.'), 'info');
             }
             function renderSkeleton(rows = 5) {
                 $tableBody.innerHTML = Array.from({ length: rows }).map(() => `
@@ -1656,7 +1659,7 @@
                     if (action === 'copy' || action === 'share-line') {
                         const originalText = preset[`content${currentLang.toUpperCase()}`] || preset.contentTH;
                         const text = applyTone(originalText);
-                        if (action === 'share-line') shareToLine(text, button);
+                        if (action === 'share-line') shareToLine(text);
                         else copyText(text, button);
                     }
                     else if (action === 'edit') { showPresetModal(preset); }
