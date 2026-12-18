@@ -1005,11 +1005,23 @@
                     displayed.sort((a, b) => direction * label(a).localeCompare(label(b), currentLang));
                 }
                 const reorder = canReorder();
+                const copyLabel = UI_STRINGS[currentLang].copyBtn;
+                const shareLabel = lineShareLabel();
                 $tableBody.innerHTML = displayed.map((preset, index) => {
                     const id = safeText(preset.id);
                     const badge = businessLabel(preset.prop);
                     const title = preset['title' + lang] || preset.titleTH;
-                    const controls = !managingPresets ? '' : arrangingPresets
+                    const controls = !managingPresets
+                        ? `<div class="reply-row-actions reply-quick-actions">
+                            <button type="button" data-action="copy" class="reply-control btn-outline"
+                                aria-label="${safeText(copyLabel + ' ' + title)}" title="${copyLabel}">
+                                <svg class="reply-icon" aria-hidden="true"><use href="./reply-icons.svg#copy"/></svg>
+                            </button>
+                            <button type="button" data-action="share" class="reply-control btn-outline"
+                                aria-label="${safeText(shareLabel + ' ' + title)}" title="${shareLabel}">
+                                <svg class="reply-icon" aria-hidden="true"><use href="./reply-icons.svg#send"/></svg>
+                            </button>
+                        </div>` : arrangingPresets
                         ? `<div class="reply-row-actions">
                             <button type="button" data-action="move-up" class="reply-control btn-outline" ${reorder && index > 0 ? '' : 'disabled'} aria-label="${teamText('เลื่อนขึ้น', 'Move up')}">↑</button>
                             <button type="button" data-action="move-down" class="reply-control btn-outline" ${reorder && index < displayed.length - 1 ? '' : 'disabled'} aria-label="${teamText('เลื่อนลง', 'Move down')}">↓</button>
@@ -1018,7 +1030,7 @@
                             <button type="button" data-action="edit" class="reply-control btn-outline">${UI_STRINGS[currentLang].editBtn}</button>
                             <button type="button" data-action="delete" class="reply-control btn-outline text-red-600">${UI_STRINGS[currentLang].deleteBtn}</button>
                         </div>`;
-                    return `<li data-id="${id}" class="reply-row ${reorder ? 'cursor-move' : ''}" draggable="${reorder}">
+                    return `<li data-id="${id}" class="reply-row ${!managingPresets ? 'reply-row-quick' : ''} ${reorder ? 'cursor-move' : ''}" draggable="${reorder}">
                         <button type="button" data-action="${managingPresets ? 'edit' : 'preview'}" ${arrangingPresets ? 'disabled' : ''}
                             class="reply-row-title" aria-pressed="${!managingPresets && selectedPresetId === preset.id}">
                             <span>${safeText(title)}</span>
@@ -1103,6 +1115,22 @@
                     (currentBusiness === 'all' || preset.prop === currentBusiness || preset.prop === 'all'));
             }
 
+            function originalReplyText(preset) {
+                return applyTone(preset['content' + currentLang.toUpperCase()] || preset.contentTH || '');
+            }
+
+            function readReplyMessage(preset) {
+                const business = currentBusiness === 'all' ? preset.prop : currentBusiness;
+                const original = originalReplyText(preset);
+                const text = replyDrafts.read(business, 'preset', currentLang + ':' + preset.id)?.text ?? original;
+                return { business, original, text };
+            }
+
+            function copyReplyText(text, button) {
+                if (text.trim()) copyText(text, button);
+                else setToast(UI_STRINGS[currentLang].copyEmpty, 'error');
+            }
+
             function renderReplyPreview() {
                 const preset = selectedReplyPreset();
                 $('#reply-empty').hidden = Boolean(preset);
@@ -1111,11 +1139,8 @@
                     $('#messages-panel').removeAttribute('data-preview-open');
                     return;
                 }
-                const templateKey = currentLang + ':' + preset.id;
-                const replyBusiness = currentBusiness === 'all' ? preset.prop : currentBusiness;
-                const original = preset['content' + currentLang.toUpperCase()] || preset.contentTH || '';
-                const text = replyDrafts.read(replyBusiness, 'preset', templateKey)?.text ?? applyTone(original);
-                $('#reply-business').textContent = businessLabel(replyBusiness);
+                const { business, text } = readReplyMessage(preset);
+                $('#reply-business').textContent = businessLabel(business);
                 $('#reply-title').textContent = preset['title' + currentLang.toUpperCase()] || preset.titleTH;
                 const textarea = $('#reply-draft');
                 if (textarea.value !== text) textarea.value = text;
@@ -1213,16 +1238,13 @@
                 replyDrafts.write(business, 'preset', { text: event.target.value }, currentLang + ':' + preset.id);
             });
             $('#copy-reply').addEventListener('click', event => {
-                const text = $('#reply-draft').value;
-                if (text.trim()) copyText(text, event.currentTarget);
-                else setToast(UI_STRINGS[currentLang].copyEmpty, 'error');
+                copyReplyText($('#reply-draft').value, event.currentTarget);
             });
             $('#share-reply').addEventListener('click', () => {
                 const preset = selectedReplyPreset();
                 if (!preset) return;
                 const text = $('#reply-draft').value;
-                const original = preset['content' + currentLang.toUpperCase()] || preset.contentTH || '';
-                shareToLine(text, text !== applyTone(original));
+                shareToLine(text, text !== originalReplyText(preset));
             });
             for (const id of ['manage-business-btn', 'open-backup']) {
                 $('#' + id).addEventListener('click', () => { $('#management-menu').open = false; });
@@ -1828,8 +1850,15 @@
                     const preset = allPresets.find(p => p.id === id);
                     if (!preset) return;
 
-                    if (action === 'preview') { openPresetPreview(preset.id); return; }
-                    if (!managingPresets) return;
+                    if (!managingPresets) {
+                        if (action === 'preview') openPresetPreview(preset.id);
+                        else if (action === 'copy' || action === 'share') {
+                            const { original, text } = readReplyMessage(preset);
+                            if (action === 'copy') copyReplyText(text, button);
+                            else shareToLine(text, text !== original);
+                        }
+                        return;
+                    }
                     if (action === 'edit') { showPresetModal(preset); }
                     else if (action === 'delete') {
                         const presetName = preset[`title${currentLang.toUpperCase()}`] || preset.titleTH;
