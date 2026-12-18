@@ -325,10 +325,19 @@
                 </div>
                 <div class="min-w-0">
                     <div id="slip-generated-text" class="generated-text w-full text-xs sm:text-sm p-3 rounded-lg bg-page whitespace-pre-wrap min-h-[120px]">...</div>
+                    <div id="slip-editor" hidden>
+                        <label id="slip-draft-label" for="slip-draft" class="reply-label">ข้อความบนสลิป</label>
+                        <textarea id="slip-draft" class="reply-draft" aria-describedby="slip-draft-hint"></textarea>
+                        <p id="slip-draft-hint" class="text-sm text-muted">เมื่อข้อมูลในสลิปเปลี่ยน ระบบจะสร้างข้อความใหม่</p>
+                    </div>
                     <div class="reply-actions">
                         <button id="copy-slip-btn" class="btn-primary reply-control">
                             <svg class="reply-icon" aria-hidden="true"><use href="./reply-icons.svg#copy"/></svg><span>คัดลอกสลิปยืนยัน</span>
                         </button>
+                        <button id="edit-slip-btn" type="button" class="btn-outline reply-control" aria-controls="slip-editor" aria-expanded="false">
+                            <span id="edit-slip-label">แก้ไขข้อความ</span>
+                        </button>
+                        <button id="cancel-slip-edit" type="button" class="btn-outline reply-control" hidden>ยกเลิก</button>
                         <button id="share-slip-line" type="button" class="line-share-mobile btn-outline reply-control" hidden>
                             <svg class="reply-icon" aria-hidden="true"><use href="./reply-icons.svg#send"/></svg>
                             <span>แชร์ไป LINE</span>
@@ -756,6 +765,11 @@
                 const depositInput = $('#slip-deposit');
                 const totalInput = $('#slip-total');
                 const generatedEl = $('#slip-generated-text');
+                const editor = $('#slip-editor');
+                const draftInput = $('#slip-draft');
+                const editBtn = $('#edit-slip-btn');
+                const editLabel = $('#edit-slip-label');
+                const cancelBtn = $('#cancel-slip-edit');
                 const copyBtn = $('#copy-slip-btn');
                 const shareBtn = $('#share-slip-line');
                 const warningEl = $('#slip-warning');
@@ -781,6 +795,36 @@
                 };
                 let chosenUnit;
                 let savedUnitIndex = 0;
+                let previewHtml = '...';
+                let previewScope = '';
+                let editedText = null;
+
+                function renderSlipPreview(editing) {
+                    editor.hidden = !editing;
+                    generatedEl.hidden = editing;
+                    cancelBtn.hidden = !editing;
+                    editBtn.setAttribute('aria-expanded', editing);
+                    editLabel.textContent = editing
+                        ? teamText('ใช้ข้อความนี้', 'Use this text')
+                        : teamText('แก้ไขข้อความ', 'Edit text');
+                    if (editedText === null) generatedEl.innerHTML = previewHtml;
+                    else generatedEl.textContent = editedText;
+                }
+
+                function updateSlipPreview(html, scope) {
+                    const changed = html !== previewHtml || scope !== previewScope;
+                    if (changed) {
+                        previewHtml = html;
+                        previewScope = scope;
+                        editedText = null;
+                        draftInput.value = '';
+                    }
+                    renderSlipPreview(!changed && !editor.hidden);
+                }
+
+                function currentSlipText() {
+                    return editor.hidden ? (editedText ?? generatedEl.innerText) : draftInput.value;
+                }
 
                 function saveSlipState() {
                     if (!selectedBiz()) return;
@@ -823,6 +867,7 @@
                     const hasSlip = !!(biz && biz.slipType && BUILTIN_SLIP_TEMPLATES[biz.slipType]);
                     const isTravel = hasSlip && biz.slipType === 'travel';
                     shareBtn.hidden = !hasSlip || channelSelect.value !== 'LN';
+                    editBtn.hidden = !hasSlip;
                     // ซ่อนช่องกรอกทั้งหมด (ยกเว้นตัวเลือกธุรกิจ) เมื่อธุรกิจนี้ไม่ใช้สลิป
                     $$('#final-slip-generator .grid > label').forEach(el => {
                         el.classList.toggle('hidden', !hasSlip);
@@ -833,7 +878,7 @@
                     }
                     noneHint.classList.toggle('hidden', hasSlip || !biz);
                     if (!hasSlip) {
-                        generatedEl.textContent = '...';
+                        updateSlipPreview('...', '');
                         warningEl.classList.add('hidden');
                         refreshDateDisplays();
                         return;
@@ -883,8 +928,10 @@
                         shortline: hl(shortline)
                     };
 
-                    generatedEl.innerHTML = escapeHtml(slipTemplate(biz))
+                    const html = escapeHtml(slipTemplate(biz))
                         .replace(/\{(\w+)\}/g, (m, k) => (k in values) ? values[k] : m);
+                    const scope = JSON.stringify([currentBusiness, currentLang, shortline]);
+                    updateSlipPreview(html, scope);
                     refreshDateDisplays();
                 }
 
@@ -897,16 +944,31 @@
                     updateSlip();
                 });
 
+                editBtn.addEventListener('click', () => {
+                    if (editor.hidden) {
+                        draftInput.value = currentSlipText();
+                        renderSlipPreview(true);
+                        draftInput.focus();
+                        draftInput.setSelectionRange(draftInput.value.length, draftInput.value.length);
+                    } else {
+                        editedText = draftInput.value;
+                        renderSlipPreview(false);
+                    }
+                });
+                cancelBtn.addEventListener('click', () => {
+                    renderSlipPreview(false);
+                    editBtn.focus();
+                });
                 copyBtn.addEventListener('click', () => {
-                    const textToCopy = generatedEl.innerText;
-                    if (textToCopy && textToCopy !== '...') {
+                    const textToCopy = currentSlipText();
+                    if (textToCopy.trim() && textToCopy.trim() !== '...') {
                         copyText(textToCopy, copyBtn);
                     } else {
                         setToast(UI_STRINGS[currentLang].copyEmpty, 'error');
                     }
                 });
                 shareBtn.addEventListener('click', () => {
-                    if (!shareBtn.hidden) shareToLine(generatedEl.innerText, true);
+                    if (!shareBtn.hidden) shareToLine(currentSlipText(), true);
                 });
 
                 const refreshSlip = () => { refreshSlipUnits(); updateSlip(); };
@@ -1620,6 +1682,10 @@
                 if ($('#slip-total-label')) $('#slip-total-label').textContent = lang === 'th' ? 'ยอดรวม (บาท)' : 'Total (THB)';
                 $('#slip-none-hint span').textContent = lang === 'th' ? 'ธุรกิจนี้ยังไม่ได้ตั้งค่ารูปแบบสลิป — ตั้งค่าได้ที่ปุ่ม "จัดการธุรกิจ"' : 'This business has no slip format yet — set it up in "Manage Businesses"';
                 $('#copy-slip-btn span').textContent = lang === 'th' ? 'คัดลอกสลิปยืนยัน' : 'Copy Final Slip';
+                $('#slip-draft-label').textContent = teamText('ข้อความบนสลิป', 'Slip text');
+                $('#slip-draft-hint').textContent = teamText('เมื่อข้อมูลในสลิปเปลี่ยน ระบบจะสร้างข้อความใหม่',
+                    'Changing the slip details generates fresh text.');
+                $('#cancel-slip-edit').textContent = UI_STRINGS[lang].editModalCancel;
                 $('#slip-name').placeholder = lang === 'th' ? 'เช่น คุณสมชาย' : 'e.g. Somchai';
                 $('#slip-phone').placeholder = lang === 'th' ? 'เช่น 0812345678' : 'e.g. 0812345678';
 
