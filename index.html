@@ -89,6 +89,7 @@
         .date-dmy input[type="date"]:focus ~ .date-dmy-text { display: none; }
     </style>
 <link rel="stylesheet" href="./reply-workspace.css">
+    <style>#knowledge [hidden]{display:none!important}</style>
 </head>
 <body class="bg-page text-main" data-theme="light">
     <main class="reply-shell">
@@ -142,6 +143,16 @@
             </div>
         </div>
         <div id="sync-status" class="text-sm text-muted" role="status">กำลังเชื่อมต่อ…</div>
+        <details id="knowledge" class="text-sm text-muted my-2">
+            <summary class="cursor-pointer">Gemini · <output role="status">กำลังตรวจการเชื่อมต่อ…</output></summary>
+            <form hidden class="mt-2">
+                <p>เชื่อมเฉพาะเครื่องที่ไว้ใจ ระบบจะส่งข้อความและชื่อธุรกิจไป Google Docs เมื่อข้อมูลเปลี่ยน ใส่ [private] ในหัวข้อเพื่อยกเว้นข้อความภายใน</p>
+                <input required type="password" aria-label="รหัสเชื่อมต่อ" autocomplete="off" class="border rounded p-2 text-gray-900 bg-white" placeholder="รหัสเชื่อมต่อจาก Apps Script">
+                <button class="reply-control" type="submit">เชื่อมต่อ</button>
+            </form>
+            <button class="reply-control" type="button" hidden data-send>ซิงก์ทันที</button>
+            <button class="reply-control" type="button" hidden data-unlink>ยกเลิกการเชื่อมต่อเครื่องนี้</button>
+        </details>
         <nav class="reply-tabs" aria-label="งานตอบลูกค้า">
             <button type="button" id="tab-messages" data-view="messages" aria-controls="messages-panel" aria-pressed="true" class="reply-control reply-tab">
                 <svg class="reply-icon" aria-hidden="true"><use href="./reply-icons.svg#message-square-text"/></svg>
@@ -1998,7 +2009,9 @@
                     !snapshots.presets.pending && !snapshots.businesses.pending;
             }
 
+            let scheduleKnowledge;
             function updateSyncStatus() {
+                scheduleKnowledge?.();
                 const pending = snapshots.presets?.pending || snapshots.businesses?.pending;
                 const offline = !navigator.onLine || snapshots.presets?.fromCache || snapshots.businesses?.fromCache;
                 const current = syncIsCurrent();
@@ -2186,6 +2199,13 @@
                 await loadAndRender();
             }
 
+            import('./knowledge-sync.mjs').then(({mount}) => {
+                scheduleKnowledge = mount($('#knowledge'), () => ({
+                    id: teamSession.user?.uid || 'local',
+                    data: !syncFailed && !writeCount && syncIsCurrent()
+                        ? {presets:snapshots.presets.records, businesses:snapshots.businesses.records} : null
+                }));
+            }).catch(() => { $('#knowledge output').textContent = 'โหลดระบบซิงก์ไม่ได้'; });
             initialize();
         });
     </script>
