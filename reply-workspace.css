@@ -73,6 +73,10 @@
 .reply-menu-content > button:hover, .reply-row-title:hover { background: var(--bg); }
 .reply-menu-preferences { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0; }
 .reply-business-grid { display: grid; min-width: 0; gap: 8px; margin-bottom: var(--reply-gap); }
+.reply-tone { display: flex; align-items: center; gap: 8px; }
+.reply-tone .seg { flex: 1; }
+.reply-tone .seg button { flex: 1; min-height: var(--reply-control); padding: 6px 8px; font-weight: 600; }
+.reply-tone button:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; border-radius: 999px; }
 .reply-label { font-size: .875rem; font-weight: 600; }
 .reply-field {
     width: 100%;
@@ -174,7 +178,10 @@
 @media (min-width: 56rem) {
     :root { --reply-gap: 16px; }
     .reply-shell { padding: 24px; }
-    .reply-business-grid { grid-template-columns: minmax(14rem, 1fr) minmax(18rem, 2fr); }
+    .reply-business-grid { grid-template-columns: minmax(14rem, 1fr) minmax(18rem, 2fr); grid-auto-flow: column; }
+    .reply-tone { display: block; }
+    .reply-tone .seg { display: flex; min-width: 13rem; }
+    .reply-tone .seg button { min-height: calc(var(--reply-control) - 2px); }
     .reply-layout { grid-template-columns: minmax(16rem, 1fr) minmax(20rem, 1.35fr); }
     .reply-layout[data-manage] { grid-template-columns: 1fr; }
     .reply-layout .reply-preview { display: block; position: sticky; top: 16px; }
