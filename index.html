@@ -111,10 +111,6 @@
                             <button id="lang-th" aria-pressed="true">TH</button>
                             <button id="lang-en" aria-pressed="false">EN</button>
                         </div>
-                        <div class="seg" role="group" aria-label="สรรพนาม" id="tone-seg">
-                            <button id="tone-ka" aria-pressed="false">ค่ะ/นะคะ</button>
-                            <button id="tone-krub" aria-pressed="true">ครับ/นะครับ</button>
-                        </div>
                         <button id="theme-toggle" type="button" aria-label="สลับธีมสว่าง/มืด" class="reply-control btn-outline">
                             <svg class="reply-icon theme-moon" aria-hidden="true"><use href="./reply-icons.svg#moon"/></svg>
                             <svg class="reply-icon theme-sun" aria-hidden="true"><use href="./reply-icons.svg#sun"/></svg>
@@ -138,6 +134,13 @@
                     <button id="search-clear" type="button" aria-label="ล้างคำค้นหา" class="reply-control text-muted" hidden>
                         <svg class="reply-icon" aria-hidden="true"><use href="./reply-icons.svg#x"/></svg>
                     </button>
+                </div>
+            </div>
+            <div class="reply-tone" id="tone-seg" role="group" aria-labelledby="tone-label">
+                <span class="reply-label" id="tone-label">คำลงท้าย</span>
+                <div class="seg">
+                    <button type="button" id="tone-ka" aria-pressed="false">ผู้หญิง (ค่ะ)</button>
+                    <button type="button" id="tone-krub" aria-pressed="true">ผู้ชาย (ครับ)</button>
                 </div>
             </div>
         </div>
@@ -557,9 +560,13 @@
                 ] }
             ];
             // ข้อความสลิปมาตรฐานตามประเภทธุรกิจ; แต่ละธุรกิจแก้ไขเองได้ (ช่องขั้นสูงใน "จัดการธุรกิจ")
+            const STAY_FOOTERS = {
+                ka: 'รบกวนลูกค้าเช็ครายละเอียดให้หน่อยนะคะว่าถูกต้องไหมคะ',
+                krub: 'รบกวนลูกค้าเช็ครายละเอียดให้หน่อยนะคับว่าถูกต้องไหมคับ'
+            };
             const BUILTIN_SLIP_TEMPLATES = {
                 stay: {
-                    th: `[ยืนยันการจองที่พัก - {unit}]\n📍 เช็คอิน: {checkin} (หลัง 14.00 น.)\n📍 เช็คเอาท์: {checkout} (ก่อน 12.00 น.)\n👤 ผู้จอง: {name}\n📞 เบอร์ติดต่อ: {phone}\n💰 สถานะ: มัดจำแล้ว {deposit}.- (ยอดคงเหลือ {remain}.- ชำระวันเข้าพัก)\n\n{shortline}\n\nรบกวนลูกค้าเช็ครายละเอียดให้หน่อยนะคับว่าถูกต้องไหมคับ`,
+                    th: `[ยืนยันการจองที่พัก - {unit}]\n📍 เช็คอิน: {checkin} (หลัง 14.00 น.)\n📍 เช็คเอาท์: {checkout} (ก่อน 12.00 น.)\n👤 ผู้จอง: {name}\n📞 เบอร์ติดต่อ: {phone}\n💰 สถานะ: มัดจำแล้ว {deposit}.- (ยอดคงเหลือ {remain}.- ชำระวันเข้าพัก)\n\n{shortline}\n\n{verification}`,
                     en: `[Booking Confirmation - {unit}]\n📍 Check-in: {checkin} (After 14:00)\n📍 Check-out: {checkout} (Before 12:00)\n👤 Booker: {name}\n📞 Phone: {phone}\n💰 Status: Deposit paid {deposit} THB (Remaining {remain} THB to be paid on arrival)\n\n{shortline}`
                 },
                 travel: {
@@ -797,6 +804,7 @@
                 let savedUnitIndex = 0;
                 let previewHtml = '...';
                 let previewScope = '';
+                let previewTone = currentTone;
                 let editedText = null;
 
                 function renderSlipPreview(editing) {
@@ -812,13 +820,21 @@
                 }
 
                 function updateSlipPreview(html, scope) {
-                    const changed = html !== previewHtml || scope !== previewScope;
+                    const toneChanged = previewTone !== currentTone;
+                    const changed = scope !== previewScope || (!toneChanged && html !== previewHtml);
                     if (changed) {
-                        previewHtml = html;
-                        previewScope = scope;
                         editedText = null;
                         draftInput.value = '';
+                    } else if (toneChanged) {
+                        // Update only the generated footer in a manual edit, preserving customer data.
+                        const oldFooter = STAY_FOOTERS[previewTone];
+                        const newFooter = STAY_FOOTERS[currentTone];
+                        if (editedText !== null) editedText = editedText.replace(oldFooter, newFooter);
+                        if (!editor.hidden) draftInput.value = draftInput.value.replace(oldFooter, newFooter);
                     }
+                    previewHtml = html;
+                    previewScope = scope;
+                    previewTone = currentTone;
                     renderSlipPreview(!changed && !editor.hidden);
                 }
 
@@ -848,7 +864,7 @@
                 // เลือกข้อความสลิป: ใช้ template ที่ธุรกิจแก้เอง (ขั้นสูง) ก่อน ถ้าว่างใช้แบบมาตรฐานตามประเภท
                 function slipTemplate(biz) {
                     const custom = currentLang === 'th' ? biz.slipTemplateTH : biz.slipTemplateEN;
-                    if (custom && custom.trim()) return custom;
+                    if (custom && custom.trim()) return applyTone(custom);
                     return BUILTIN_SLIP_TEMPLATES[biz.slipType][currentLang];
                 }
 
@@ -925,7 +941,8 @@
                         deposit: hl(deposit),
                         total: hl(rawTotal ? Number(rawTotal).toLocaleString() : (th ? 'ยอดรวม' : 'Total')),
                         remain: hl(remain),
-                        shortline: hl(shortline)
+                        shortline: hl(shortline),
+                        verification: th ? STAY_FOOTERS[currentTone] : ''
                     };
 
                     const html = escapeHtml(slipTemplate(biz))
@@ -973,6 +990,7 @@
 
                 const refreshSlip = () => { refreshSlipUnits(); updateSlip(); };
                 document.addEventListener('langChanged', refreshSlip);
+                document.addEventListener('replyToneChanged', updateSlip);
                 document.addEventListener('datesSync', updateSlip);
                 document.addEventListener('businessesChanged', refreshSlip);
                 document.addEventListener('activeBusinessChanged', () => {
@@ -1122,7 +1140,9 @@
             function readReplyMessage(preset) {
                 const business = currentBusiness === 'all' ? preset.prop : currentBusiness;
                 const original = originalReplyText(preset);
-                const text = replyDrafts.read(business, 'preset', currentLang + ':' + preset.id)?.text ?? original;
+                const draft = replyDrafts.read(business, 'preset', currentLang + ':' + preset.id);
+                const savedText = draft?.text ?? original;
+                const text = draft && draft.tone !== currentTone ? applyTone(savedText) : savedText;
                 return { business, original, text };
             }
 
@@ -1235,7 +1255,7 @@
                 const preset = selectedReplyPreset();
                 if (!preset) return;
                 const business = currentBusiness === 'all' ? preset.prop : currentBusiness;
-                replyDrafts.write(business, 'preset', { text: event.target.value }, currentLang + ':' + preset.id);
+                replyDrafts.write(business, 'preset', { text: event.target.value, tone: currentTone }, currentLang + ':' + preset.id);
             });
             $('#copy-reply').addEventListener('click', event => {
                 copyReplyText($('#reply-draft').value, event.currentTarget);
@@ -1658,10 +1678,9 @@
             function applyTone(text) {
                 if (currentLang !== 'th' || !text) return text;
                 if (currentTone === 'krub') {
-                    return text.replace(/ค่ะ/g, 'ครับ').replace(/นะคะ/g, 'นะครับ');
-                } else {
-                    return text.replace(/ครับ/g, 'ค่ะ').replace(/นะครับ/g, 'นะคะ');
+                    return text.replace(/(นะ|ไหม|มั้ย|หรือเปล่า)คะ/g, '$1ครับ').replace(/ค่ะ/g, 'ครับ');
                 }
+                return text.replace(/(นะ|ไหม|มั้ย|หรือเปล่า)คร?ับ/g, '$1คะ').replace(/ครับ/g, 'ค่ะ');
             }
 
             // =================================================================
@@ -1675,7 +1694,7 @@
                 $langEn.setAttribute('aria-pressed', lang === 'en');
                 localStorage.setItem('appLang', lang);
 
-                $toneSeg.style.display = lang === 'th' ? 'inline-flex' : 'none';
+                $toneSeg.hidden = lang !== 'th';
 
                 $('#generator-title').textContent = UI_STRINGS[lang].confirmGeneratorTitle;
                 $('#generator-desc').textContent = UI_STRINGS[lang].confirmGeneratorDesc;
@@ -2169,7 +2188,7 @@
             async function initialize() {
                 const savedTheme = localStorage.getItem('appTheme') || 'light';
                 const savedLang = localStorage.getItem('appLang') || 'th';
-                const savedTone = localStorage.getItem('appTone') || 'krub';
+                const savedTone = localStorage.getItem('appTone') === 'ka' ? 'ka' : 'krub';
                 currentBusiness = localStorage.getItem('appBusiness') || 'all';
                 replyDrafts.cleanExpired();
                 replyDrafts.migrate('confirmGenState', currentBusiness, 'booking');
