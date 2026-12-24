@@ -89,5 +89,49 @@ service cloud.firestore {
       allow update: if mayEdit() && validBusiness(request.resource.data, id) && importAuthorUnchanged();
       allow delete: if mayEdit();
     }
+
+    function photoTeam() {
+      return signedInWithGoogle() && role() in ['viewer', 'editor', 'admin'];
+    }
+
+    function photoAdmin() {
+      return signedInWithGoogle() && role() == 'admin';
+    }
+
+    function validPhotoAlbum(data) {
+      return data.keys().hasOnly(['title', 'unit', 'businessId', 'businessName', 'published', 'photoIds', 'revision'])
+        && validString(data.title, 1, 120)
+        && validString(data.unit, 0, 120)
+        && validString(data.businessName, 1, 512)
+        && data.businessId is string && data.businessId.matches('^[A-Za-z0-9_-]{1,128}$')
+        && exists(/databases/$(database)/documents/businesses/$(data.businessId))
+        && data.published is bool && data.revision is int
+        && data.photoIds is list && data.photoIds.size() >= 1 && data.photoIds.size() <= 8
+        && data.photoIds.toSet().size() == data.photoIds.size();
+    }
+
+    match /photoAlbums/{albumId} {
+      allow get: if resource.data.published == true || photoTeam();
+      allow list: if photoTeam();
+      allow create: if photoAdmin() && validPhotoAlbum(request.resource.data) && request.resource.data.revision == 1;
+      allow update: if photoAdmin() && validPhotoAlbum(request.resource.data)
+        && request.resource.data.businessId == resource.data.businessId
+        && request.resource.data.revision == resource.data.revision + 1;
+
+      match /albumPhotos/{photoId} {
+        function albumPath() {
+          return /databases/$(database)/documents/photoAlbums/$(albumId);
+        }
+        function validPhoto(data) {
+          return data.keys().hasOnly(['data']) && data.data is bytes
+            && data.data.size() > 0 && data.data.size() <= 460800;
+        }
+        allow get: if (get(albumPath()).data.published == true || photoTeam())
+          && photoId in get(albumPath()).data.photoIds;
+        allow create: if photoAdmin() && validPhoto(request.resource.data)
+          && photoId in getAfter(albumPath()).data.photoIds;
+        allow delete: if photoAdmin() && !(photoId in getAfter(albumPath()).data.photoIds);
+      }
+    }
   }
 }

@@ -1,0 +1,33 @@
+.photo-entry { grid-column: 1 / -1; }
+.reply-layout[data-manage] .photo-entry { display: none; }
+.photo-dialog {
+    width: min(48rem, calc(100% - 24px));
+    max-height: calc(100% - 24px);
+    padding: clamp(12px, 3vw, 22px);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    background: var(--card);
+    color: var(--text);
+}
+.photo-dialog::backdrop { background: #0007; }
+.photo-header, .photo-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.photo-header { justify-content: space-between; }
+.photo-header h2 { font-size: 1.25rem; font-weight: 700; overflow-wrap: anywhere; }
+.photo-actions { position: sticky; bottom: 0; background: var(--card); padding: 8px 0; }
+.photo-list { display: grid; gap: 8px; margin-block: 12px; }
+.photo-list button { justify-content: flex-start; text-align: start; overflow-wrap: anywhere; }
+.photo-form { display: grid; gap: 10px; margin-block: 10px; }
+.photo-form label, .photo-grid label { display: block; }
+.photo-form label > span, .photo-context { display: block; font-weight: 600; }
+.photo-form label.photo-publish { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.photo-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-block: 12px; }
+.photo-grid figure { margin: 0; }
+.photo-grid img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; display: block; background: #eee; }
+.photo-grid label, .photo-grid figure a { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: .875rem; }
+.photo-grid input[type=checkbox], .photo-publish input { width: 18px; height: 18px; }
+.photo-grid figure a { text-decoration: underline; }
+.public-album { margin: 0; background: #f2f5f8; color: #162332; font-family: 'IBM Plex Sans Thai', sans-serif; }
+.public-album main { width: min(100% - 32px, 65rem); margin: 28px auto; }
+.public-album h1 { margin: 4px 0; font-size: clamp(1.5rem, 4vw, 2.15rem); }
+.public-album p { margin-block: 4px; }
+@media (min-width: 48rem) { .photo-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
