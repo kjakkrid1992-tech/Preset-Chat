@@ -185,6 +185,7 @@
     .reply-layout { grid-template-columns: minmax(16rem, 1fr) minmax(20rem, 1.35fr); }
     .reply-layout[data-manage] { grid-template-columns: 1fr; }
     .reply-layout .reply-preview { display: block; position: sticky; top: 16px; }
+    .reply-preview .reply-draft { height: clamp(12rem, 100dvh - 30rem, 42dvh); }
     .reply-layout[data-preview-open] .reply-list-card { display: block; }
     .reply-layout[data-manage] .reply-preview, .reply-back { display: none; }
     .reply-preview .reply-actions { justify-content: flex-end; }
