@@ -21,6 +21,24 @@ export function ordered(records) {
     return [...records].sort((a, b) => orderOf(a) - orderOf(b) || a.id.localeCompare(b.id, 'en'));
 }
 
+// Only the visible slots participate in the move. Firestore stores one shared order.
+export function reorderVisible(records, visibleIds, sourceId, targetId) {
+    const visible = new Set(visibleIds);
+    const rows = records.filter(row => visible.has(row.id));
+    const from = visibleIds.indexOf(sourceId);
+    const to = visibleIds.indexOf(targetId);
+    if (from < 0 || to < 0 || rows.length !== visibleIds.length ||
+        rows.some((row, i) => row.id !== visibleIds[i])) throw new EditConflict();
+    if (from === to) return records;
+    const [moved] = rows.splice(from, 1);
+    rows.splice(to, 0, moved);
+    let next = 0;
+    return records.map((row, order) => {
+        const item = visible.has(row.id) ? rows[next++] : row;
+        return item.order === order ? item : { ...item, order };
+    });
+}
+
 export function appendOrder(records) {
     return records.reduce((max, record) => Math.max(max, orderOf(record)), -1) + 1;
 }
