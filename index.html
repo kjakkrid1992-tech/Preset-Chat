@@ -66,7 +66,10 @@
         input, select, textarea { background-color: var(--bg); color: var(--text); border-color: var(--line); }
         /* Drag and Drop Styles */
         .dragging { opacity: 0.5; background: var(--accent-2); }
-        .drag-over { border-top: 2px solid var(--accent); }
+        .reply-row.drag-over { box-shadow: inset 0 2px var(--accent); }
+        .reply-row.drag-over-after { box-shadow: inset 0 -2px var(--accent); }
+        .reply-row[draggable="true"] { cursor: grab; user-select: none; }
+        .reply-row[draggable="true"] .reply-row-title { pointer-events: none; opacity: 1; }
         /* Generator Card Styles */
         .generated-text .highlight {
             color: var(--accent);
@@ -190,7 +193,7 @@
                         </select>
                     </label>
                 </div>
-                <p id="order-help" class="text-sm text-muted m-2" hidden></p>
+                <p id="order-help" class="text-sm text-muted m-2" role="status" hidden></p>
                 <ul id="preset-list" class="reply-list" aria-labelledby="tab-messages"></ul>
             </div>
             <div id="reply-preview" class="reply-card reply-preview">
@@ -476,7 +479,7 @@
         <ul id="backup-preview" class="text-sm max-h-56 overflow-auto divide-y divide-gray-300"></ul>
     </dialog>
     <script type="module">
-        import { appendOrder, connectTeamData, EditConflict, makeBackup, ordered, parseBackup, planImport, safeText } from './team-data.mjs';
+        import { appendOrder, connectTeamData, EditConflict, makeBackup, ordered, parseBackup, planImport, reorderVisible, safeText } from './team-data.mjs?v=filtered-order';
         import { lineShareMode, shareLineText } from './line-share.mjs?v=android-share';
 
         const lineMode = lineShareMode(navigator);
@@ -606,13 +609,12 @@
             let hasRenderedData = false;
             let syncFailed = false;
             let writeCount = 0;
-            let reorderPending = false;
+            let pendingOrder = null;
             let selectedBusinessColor = 'blue';
             let confirmCallback = null;
             let currentLang = 'th';
             let currentTone = 'krub';
             let draggedItem = null;
-            let draggedOrder = null;
 
             function bizName(b) { return (currentLang === 'en' && b.nameEN) ? b.nameEN : b.nameTH; }
             function getBusiness(id) { return allBusinesses.find(b => b.id === id); }
@@ -645,25 +647,30 @@
             }
 
             function canReorder() {
-                return managingPresets && arrangingPresets && syncIsCurrent() && !reorderPending && currentBusiness === 'all'
-                    && sortBy === 'order' && !$searchInput.value.trim();
+                return managingPresets && arrangingPresets && sortBy === 'order' && !pendingOrder && syncIsCurrent();
             }
 
-            async function updateOrderInFirebase(before = allPresets) {
-                if (!canReorder()) { renderTable(); return; }
-                const ids = [...$tableBody.querySelectorAll('li[data-id]')].map(row => row.dataset.id);
-                if (ids.length !== before.length || ids.every((id, i) => before[i].id === id)) {
-                    if (before !== allPresets) renderTable();
-                    return;
-                }
-                reorderPending = true;
+            async function movePreset(row, target) {
+                if (!canReorder() || !target || row === target) return;
+                const before = allPresets;
+                const visibleIds = [...$tableBody.querySelectorAll('li[data-id]')].map(item => item.dataset.id);
                 try {
-                    await trackWrite(() => teamData.reorder(before, ids));
+                    const after = reorderVisible(before, visibleIds, row.dataset.id, target.dataset.id);
+                    pendingOrder = { before, after };
+                    renderTable();
+                    await trackWrite(() => teamData.reorder(before, after.map(item => item.id)));
+                    // The commit can resolve before the listener delivers the new order.
+                    if (allPresets === before) allPresets = after;
                     setToast(UI_STRINGS[currentLang].orderSaved);
                 } catch (error) {
-                    setToast(editError(error, UI_STRINGS[currentLang].orderFail), 'error');
+                    const message = error instanceof EditConflict
+                        ? teamText('รายการเปลี่ยนไปแล้ว กรุณาตรวจลำดับล่าสุดแล้วลองอีกครั้ง', 'The list changed. Check the latest order and try again.')
+                        : error.code === 'permission-denied'
+                        ? teamText('ไม่มีสิทธิ์บันทึกลำดับข้อความ', 'You do not have permission to reorder messages.')
+                        : UI_STRINGS[currentLang].orderFail;
+                    setToast(message, 'error');
                 } finally {
-                    reorderPending = false;
+                    pendingOrder = null;
                     renderTable();
                 }
             }
@@ -1009,9 +1016,11 @@
             }
 
             function renderTable() {
+                draggedItem = null;
                 const searchTerm = $searchInput.value.trim().toLocaleLowerCase();
                 const lang = currentLang.toUpperCase();
-                const displayed = ordered(allPresets.filter(preset => {
+                const records = pendingOrder?.before === allPresets ? pendingOrder.after : allPresets;
+                const displayed = ordered(records.filter(preset => {
                     const matchesBusiness = currentBusiness === 'all' || preset.prop === currentBusiness || preset.prop === 'all';
                     const matchesSearch = [preset['title' + lang], preset['content' + lang], preset.titleTH, preset.contentTH]
                         .some(value => String(value ?? '').toLocaleLowerCase().includes(searchTerm));
@@ -1022,7 +1031,7 @@
                     const label = p => sortBy.startsWith('title') ? p['title' + lang] || p.titleTH : businessLabel(p.prop);
                     displayed.sort((a, b) => direction * label(a).localeCompare(label(b), currentLang));
                 }
-                const reorder = canReorder();
+                const reorder = canReorder() && displayed.length > 1;
                 const copyLabel = UI_STRINGS[currentLang].copyBtn;
                 const shareLabel = lineShareLabel();
                 $tableBody.innerHTML = displayed.map((preset, index) => {
@@ -1062,8 +1071,11 @@
                 addDragAndDropHandlers();
                 const orderHelp = $('#order-help');
                 orderHelp.hidden = !arrangingPresets || !managingPresets;
-                orderHelp.textContent = reorder ? teamText('ลากหรือใช้ปุ่มลูกศรเพื่อเปลี่ยนลำดับ', 'Drag or use the arrows to reorder.')
-                    : teamText('เลือกทุกธุรกิจและล้างคำค้นหาเพื่อจัดลำดับ', 'Select all businesses and clear search to reorder.');
+                orderHelp.textContent = pendingOrder ? teamText('กำลังบันทึกลำดับ…', 'Saving order…')
+                    : !syncIsCurrent() ? teamText('รอให้ซิงก์ข้อมูลเสร็จก่อนจัดลำดับ', 'Wait for sync before reordering.')
+                    : displayed.length < 2 ? teamText('ต้องมีอย่างน้อย 2 ข้อความในรายการนี้', 'Show at least two messages to reorder.')
+                    : teamText('ลากหรือกดลูกศรเพื่อย้ายข้อความ ระบบบันทึกให้อัตโนมัติ', 'Drag or use the arrows. Changes save automatically.')
+                        + (displayed.length < records.length ? teamText(' ข้อความที่ซ่อนอยู่จะอยู่ตำแหน่งเดิม', ' Hidden messages stay in place.') : '');
                 renderReplyPreview();
             }
 
@@ -1217,6 +1229,7 @@
                 button.addEventListener('click', () => {
                     activeView = button.dataset.view;
                     managingPresets = arrangingPresets = false;
+                    updateReplyLabels();
                     rememberReplyView();
                     renderView();
                     renderTable();
@@ -1639,40 +1652,30 @@
             function handleDragStart(e) {
                 if (!canReorder()) { e.preventDefault(); return; }
                 draggedItem = this;
-                draggedOrder = allPresets;
                 e.dataTransfer.effectAllowed = 'move';
-                e.dataTransfer.setData('text/html', this.innerHTML);
-                setTimeout(() => { this.classList.add('dragging'); }, 0);
+                e.dataTransfer.setData('text/plain', this.dataset.id);
+                this.classList.add('dragging');
             }
             function handleDragOver(e) {
+                if (!draggedItem || !canReorder()) return;
                 e.preventDefault();
-                $$('#preset-list li').forEach(row => row.classList.remove('drag-over'));
-                if(this.draggable) {
-                    this.classList.add('drag-over');
+                clearDropMarker();
+                if (draggedItem !== this) {
+                    const below = draggedItem.compareDocumentPosition(this) & Node.DOCUMENT_POSITION_FOLLOWING;
+                    this.classList.add(below ? 'drag-over-after' : 'drag-over');
                 }
+            }
+            function clearDropMarker() {
+                $tableBody.querySelector('.drag-over, .drag-over-after')?.classList.remove('drag-over', 'drag-over-after');
             }
             function handleDrop(e) {
-                e.stopPropagation(); 
-                if (draggedItem && draggedItem !== this && this.draggable && draggedItem.parentNode === this.parentNode) {
-                    const parent = draggedItem.parentNode;
-                    const items = Array.from(parent.children);
-                    const fromIndex = items.indexOf(draggedItem);
-                    const toIndex = items.indexOf(this);
-                    
-                    if (fromIndex < toIndex) {
-                        parent.insertBefore(draggedItem, this.nextSibling);
-                    } else {
-                        parent.insertBefore(draggedItem, this);
-                    }
-                }
-                return false;
+                e.preventDefault();
+                if (draggedItem) movePreset(draggedItem, this);
             }
-            function handleDragEnd(e) {
-                $$('#preset-list li').forEach(row => row.classList.remove('dragging', 'drag-over'));
+            function handleDragEnd() {
+                clearDropMarker();
+                this.classList.remove('dragging');
                 draggedItem = null;
-                const before = draggedOrder;
-                draggedOrder = null;
-                if (before) updateOrderInFirebase(before);
             }
 
             function applyTone(text) {
@@ -1892,17 +1895,9 @@
                         });
                     }
                     else if (action === 'move-up' || action === 'move-down') {
-                        if (!canReorder()) return;
                         const row = button.closest('li');
                         const sibling = action === 'move-up' ? row.previousElementSibling : row.nextElementSibling;
-                        if (sibling && sibling.draggable) {
-                            if (action === 'move-up') {
-                                row.parentNode.insertBefore(row, sibling);
-                            } else {
-                                row.parentNode.insertBefore(sibling, row);
-                            }
-                            updateOrderInFirebase();
-                        }
+                        movePreset(row, sibling);
                     }
                     return;
                 }
@@ -2079,6 +2074,7 @@
                     snapshots = {};
                     syncFailed = true;
                     updateSyncStatus();
+                    if (arrangingPresets) renderTable();
                     if (!hasRenderedData) $tableBody.replaceChildren();
                     $('#error-banner-title').textContent = UI_STRINGS[currentLang].loadErrorTitle;
                     $('#error-banner-desc').textContent = UI_STRINGS[currentLang].loadErrorDesc;
@@ -2094,20 +2090,27 @@
                     const firstForCollection = !snapshots[name];
                     snapshots[name] = snapshot;
                     updateSyncStatus();
-                    if (!syncIsCurrent()) return;
+                    if (!syncIsCurrent()) {
+                        if (arrangingPresets && wasCurrent) renderTable();
+                        return;
+                    }
                     if (snapshot.changed || firstForCollection || !hasRenderedData || !wasCurrent) {
                         allPresets = snapshots.presets.records;
                         rawBusinesses = snapshots.businesses.records;
                         allBusinesses = rawBusinesses.map(withBusinessDefaults);
                         const refreshBusinesses = name === 'businesses' || !wasCurrent;
                         hasRenderedData = true;
-                        if (refreshBusinesses || !draggedItem) renderTeamData(refreshBusinesses);
+                        renderTeamData(refreshBusinesses);
                     }
                 }, showError);
             }
 
-            window.addEventListener('offline', updateSyncStatus);
-            window.addEventListener('online', updateSyncStatus);
+            function refreshConnection() {
+                updateSyncStatus();
+                if (arrangingPresets) renderTable();
+            }
+            window.addEventListener('offline', refreshConnection);
+            window.addEventListener('online', refreshConnection);
             $('#open-backup').addEventListener('click', () => {
                 previewedBackup = null;
                 updateSyncStatus();

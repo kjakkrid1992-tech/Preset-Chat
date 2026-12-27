@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compareEdit, connectTeamData, EditConflict, makeBackup, parseBackup, planImport } from '../team-data.mjs';
+import { compareEdit, connectTeamData, EditConflict, makeBackup, ordered, parseBackup, planImport, reorderVisible } from '../team-data.mjs';
 
 const business = { id: 'house', order: 0, nameTH: 'ที่พัก', nameEN: '', color: 'blue', slipType: 'stay',
     units: [{ code: 'A', nameTH: 'ห้อง A', nameEN: '' }], slipTemplateTH: '', slipTemplateEN: '' };
@@ -72,6 +72,30 @@ test('two clients see committed updates and the stale client cannot overwrite th
     assert.equal(observed.contentTH, 'ฉบับใหม่');
     await assert.rejects(() => second.save('presets', { titleTH: 'แก้จากฉบับเก่า' }, preset), EditConflict);
     await assert.rejects(() => first.save('presets', { ...preset, prop: 'removed' }), EditConflict);
+    stop();
+});
+
+test('moving filtered presets in either direction leaves hidden rows in place', () => {
+    const rows = ['a', 'b', 'c', 'd', 'e'].map((id, order) => ({ id, order }));
+    const moved = reorderVisible(rows, ['a', 'c', 'e'], 'a', 'e');
+    assert.deepEqual(ordered(moved).map(row => row.id), ['c', 'b', 'e', 'd', 'a']);
+    assert.deepEqual(reorderVisible(moved, ['c', 'e', 'a'], 'a', 'c'), rows);
+    assert.deepEqual(rows.map(row => row.order), [0, 1, 2, 3, 4]);
+    assert.equal(reorderVisible(rows, ['a'], 'a', 'a'), rows);
+    assert.throws(() => reorderVisible(rows, ['c', 'a'], 'c', 'a'), EditConflict);
+    assert.throws(() => reorderVisible(rows, ['a', 'gone'], 'a', 'gone'), EditConflict);
+});
+
+test('a filtered move persists with tied orders and rejects stale changes atomically', async () => {
+    const rows = [preset, { ...preset, id: 'other', prop: 'inn' }, { ...preset, id: 'shared', prop: 'all', order: 7 }];
+    const db = stores(Object.fromEntries(rows.map(row => ['presets/' + row.id, row])));
+    const store = db.makeStore();
+    const moved = reorderVisible(rows, ['message', 'shared'], 'shared', 'message');
+    await store.reorder(rows, moved.map(row => row.id));
+    await assert.rejects(() => store.reorder(rows, ['other', 'message', 'shared']), EditConflict);
+    let observed;
+    const stop = db.makeStore().watch((name, state) => { if (name === 'presets') observed = state.records; });
+    assert.deepEqual(observed, moved);
     stop();
 });
 
